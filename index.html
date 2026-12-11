@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Constanza Multiplayer · un agente, muchos equipos</title>
+<meta name="description" content="Un agente, muchos equipos: usuarios, permisos, conocimiento compartido y tokens medidos por cliente. Hecho con Supabase Auth, Postgres con RLS y Realtime.">
+<meta property="og:title" content="Constanza Multiplayer · un agente, muchos equipos">
+<meta property="og:description" content="Usuarios, permisos, conocimiento compartido y tokens medidos por cliente. Claude orquesta; modelos abiertos hacen la talacha.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://victorgalloo.github.io/constanza-multiplayer/">
+<meta name="theme-color" content="#0f1512">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1512'/%3E%3Ccircle cx='32' cy='22' r='9' fill='%233ecf8e'/%3E%3Ccircle cx='16' cy='44' r='7' fill='%237fe3b5'/%3E%3Ccircle cx='32' cy='48' r='7' fill='%237fe3b5'/%3E%3Ccircle cx='48' cy='44' r='7' fill='%237fe3b5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Constanza Multiplayer</h1>
+  <p class="linea">Un agente, muchos equipos: usuarios, permisos, conocimiento compartido y tokens medidos por cliente.</p>
+  <p class="en">One agent, many teams: Claude orchestrates, open models do the legwork, and Supabase RLS decides who sees what and who pays for which tokens.</p>
+</header>
+
+<main>
+<section id="publico">
+  <div id="contadores" class="contadores" aria-live="polite"></div>
+  <p class="peq">Contadores reales de la base, cada 5 segundos. Sin sesión solo se ven conteos.</p>
+  <h2>Entra como:</h2>
+  <div id="demos" class="botones"></div>
+  <details>
+    <summary>¿Te invitaron? Entra o regístrate con tu correo</summary>
+    <form id="f-entrar">
+      <label>Correo<input id="en-correo" type="email" autocomplete="email" required></label>
+      <label>Contraseña<input id="en-pass" type="password" autocomplete="current-password" minlength="6" required></label>
+      <div class="botones"><button type="submit" data-accion="entrar">Entrar</button><button type="submit" data-accion="registrar" class="sec">Registrarme</button></div>
+      <p class="peq">Quien se registra sin invitación queda con cuenta, pero sin acceso a nada.</p>
+    </form>
+  </details>
+  <p id="msg-publico" class="msg"></p>
+</section>
+
+<section id="privado" hidden>
+  <div id="viendo" class="viendo"></div>
+  <div id="sin-acceso" class="aviso" hidden>Tu cuenta existe, pero nadie te ha invitado a una organización. Sin invitación no hay acceso a nada: así lo deciden las políticas de la base (RLS).</div>
+
+  <div id="con-acceso">
+  <article>
+    <h2>Pídele algo a Constanza</h2>
+    <form id="f-pedir">
+      <label id="l-pedir-org">Para<select id="pedir-org"></select></label>
+      <textarea id="pedir-texto" maxlength="400" rows="3" placeholder="Ej.: ¿Qué necesito para inscribirme y cuándo abre?" required></textarea>
+      <button type="submit">Pedir</button>
+    </form>
+    <p id="solo-lectura" class="aviso" hidden>Tu rol es de lector: puedes leer, pero no pedir tareas.</p>
+    <p id="msg-pedir" class="msg"></p>
+    <p class="peq"><span id="rt" class="punto"></span> <span id="rt-texto">Conectando en vivo…</span></p>
+    <div id="tareas"></div>
+  </article>
+
+  <article>
+    <h2>Conocimiento</h2>
+    <div id="notas"></div>
+    <details id="alta-nota" hidden>
+      <summary>Agregar nota</summary>
+      <form id="f-nota">
+        <label>Organización<select id="nota-org"></select></label>
+        <label>Quién la lee<select id="nota-alcance"></select></label>
+        <label>Título<input id="nota-titulo" maxlength="120" required></label>
+        <label>Contenido<textarea id="nota-contenido" maxlength="2000" rows="3" required></textarea></label>
+        <button type="submit">Guardar nota</button>
+      </form>
+      <p id="msg-nota" class="msg"></p>
+    </details>
+  </article>
+
+  <div id="admin" hidden>
+    <article>
+      <h2>Organizaciones y modelos</h2>
+      <div id="orgs"></div>
+      <p id="msg-orgs" class="msg"></p>
+      <form id="f-cliente" class="enlinea" hidden>
+        <input id="cliente-nombre" maxlength="80" placeholder="Nombre del cliente nuevo" required>
+        <button type="submit">Dar de alta cliente</button>
+      </form>
+      <div id="bloque-precios" hidden>
+        <h3>Precio de cada modelo (USD por millón de tokens)</h3>
+        <p class="peq">No traemos precios inventados: los captura el admin. Sin precio, la facturación dice «sin precio».</p>
+        <div id="precios"></div>
+        <p id="msg-precios" class="msg"></p>
+      </div>
+    </article>
+
+    <article>
+      <h2>Usuarios y permisos</h2>
+      <form id="f-invitar">
+        <label>Correo<input id="inv-correo" type="email" required></label>
+        <label>Organización<select id="inv-org"></select></label>
+        <label>Rol<select id="inv-rol"></select></label>
+        <button type="submit">Invitar</button>
+      </form>
+      <p id="msg-usuarios" class="msg"></p>
+      <div id="usuarios"></div>
+      <div id="invitaciones"></div>
+    </article>
+
+    <article>
+      <h2>Consumo y facturación</h2>
+      <p class="peq">Tokens reales del mes, tal como los devolvió el proveedor en cada llamada.</p>
+      <div id="factura" class="tabla"></div>
+      <button id="csv" type="button" class="sec">Descargar CSV</button>
+    </article>
+
+    <article>
+      <h2>Bitácora</h2>
+      <div id="bitacora"></div>
+    </article>
+  </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>Hecho en el Supabase Builder Day CDMX · Auth + Database (RLS) + Realtime</p>
+  <p><a id="liga-repo" href="https://github.com/victorgalloo/constanza-multiplayer">Código en GitHub</a></p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="admin.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

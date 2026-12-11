@@ -1,0 +1,166 @@
+// Constanza Multiplayer · pantalla única. Todo lo que se ve sale de Supabase; lo que NO se ve, lo decide RLS.
+(() => {
+'use strict';
+const C = window.CM_CONFIG || {};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => Number(n || 0).toLocaleString('es-MX');
+const hora = f => new Date(f).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+const ROL = { admin_empresa: 'admin de la empresa', admin_org: 'admin', miembro: 'miembro', lector: 'lector' };
+const EST = { en_fila: 'En fila', trabajando: 'Trabajando…', lista: 'Lista', rechazada: 'Rechazada' };
+const ORDEN = { empresa: 0, area: 1, cliente: 2 };
+const S = { $, esc, num, ROL, user: null, mias: [], orgs: [], modelos: [], notas: [], total: 0, tareas: [], consumo: {}, factura: [], adminOrgs: [], pideEn: [] };
+
+const msg = S.msg = (id, texto, mal) => { const e = $(id); if (!e) return; e.textContent = texto || ''; e.className = 'msg' + (mal ? ' mal' : texto ? ' bien' : ''); };
+if (!C.url || !window.supabase) { msg('msg-publico', 'No cargó la configuración o la librería de Supabase.', true); return; }
+const sb = S.sb = window.supabase.createClient(C.url, C.anonKey);
+S.org = id => S.orgs.find(o => o.id === id);
+S.nombreOrg = id => (S.org(id) || {}).nombre || 'otra organización';
+S.modelo = id => S.modelos.find(m => m.id === id) || { id, nombre: id, tipo: '' };
+S.opts = (lista, sel) => lista.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
+S.rpc = async (fn, args, msgId, ok) => {
+  const { data, error } = await sb.rpc(fn, args || {});
+  if (error) { msg(msgId, error.message, true); return null; }
+  if (ok) msg(msgId, ok);
+  return data ?? true;
+};
+
+// ── Sin sesión: contadores públicos (solo conteos) y botones de demo ──
+async function contadores() {
+  if (S.user) return;
+  const { data, error } = await sb.rpc('cm_resumen_publico');
+  if (error || !data) return;
+  const c = [['Organizaciones', data.orgs], ['Clientes', data.clientes], ['Usuarios', data.usuarios], ['Notas de conocimiento', data.notas],
+    ['Tareas pedidas', data.tareas], ['Tareas listas', data.tareas_listas], ['Tokens · modelos de frontera', data.tokens_frontera], ['Tokens · modelos abiertos', data.tokens_abiertos]];
+  $('contadores').innerHTML = c.map(([t, n]) => `<div class="cont"><b>${num(n)}</b><span>${t}</span></div>`).join('');
+}
+async function entrar(correo, pass, registrar) {
+  msg('msg-publico', registrar ? 'Registrando…' : 'Entrando…');
+  const r = registrar ? await sb.auth.signUp({ email: correo, password: pass }) : await sb.auth.signInWithPassword({ email: correo, password: pass });
+  if (r.error) return msg('msg-publico', r.error.message, true);
+  if (registrar && !r.data.session) return msg('msg-publico', 'Cuenta creada. Ahora entra con tu correo y contraseña.');
+  msg('msg-publico', '');
+}
+$('demos').innerHTML = (C.demos || []).map((d, i) => `<button type="button" data-demo="${i}">${esc(d.etiqueta)}</button>`).join('');
+$('demos').addEventListener('click', e => { const b = e.target.closest('[data-demo]'); if (b) entrar(C.demos[b.dataset.demo].correo, C.demoPass, false); });
+$('f-entrar').addEventListener('submit', e => { e.preventDefault(); entrar($('en-correo').value.trim(), $('en-pass').value, (e.submitter || {}).dataset?.accion === 'registrar'); });
+if (C.repo) $('liga-repo').href = C.repo;
+
+// ── Con sesión ──
+async function sesion(user) {
+  S.user = user;
+  $('publico').hidden = !!user; $('privado').hidden = !user;
+  if (S.canal) { sb.removeChannel(S.canal); S.canal = null; }
+  if (!user) { S._tj = ''; return contadores(); }
+  await cargarTodo();
+  suscribir();
+}
+const cargarTodo = S.recargar = async () => {
+  const [mi, orgs, mods, notas, total] = await Promise.all([
+    sb.from('cm_miembros').select('org_id,rol,nombre,correo').eq('user_id', S.user.id).eq('activo', true),
+    sb.from('cm_orgs').select('id,nombre,tipo,padre_id,modelo_orquestador,modelo_talacha,presupuesto_tokens_mes'),
+    sb.from('cm_modelos').select('id,nombre,tipo,activo'),
+    sb.from('cm_conocimiento').select('id,org_id,alcance,titulo,contenido,autor,creado').order('creado'),
+    sb.rpc('cm_total_notas')]);
+  S.mias = (mi.data || []).sort((a, b) => (b.rol === 'admin_empresa') - (a.rol === 'admin_empresa'));
+  S.orgs = (orgs.data || []).sort((a, b) => ORDEN[a.tipo] - ORDEN[b.tipo] || a.nombre.localeCompare(b.nombre));
+  S.modelos = mods.data || []; S.notas = notas.data || []; S.total = total.data || 0;
+  S.adminEmpresa = S.mias.some(m => m.rol === 'admin_empresa');
+  S.adminOrgs = S.adminEmpresa ? S.orgs.map(o => o.id) : S.mias.filter(m => m.rol === 'admin_org').map(m => m.org_id);
+  S.esAdmin = S.adminOrgs.length > 0;
+  S.pideEn = S.adminEmpresa ? S.orgs.map(o => o.id) : S.mias.filter(m => m.rol !== 'lector').map(m => m.org_id);
+  pintarBase();
+  if (!S.mias.length) return;
+  await cargarVivo(true);
+  if (S.esAdmin && S.cargarAdmin) await S.cargarAdmin();
+};
+
+function pintarBase() {
+  const m = S.mias[0];
+  $('viendo').innerHTML = (m
+    ? `<span>Estás viendo como <b>${esc(ROL[m.rol])}</b> de <b>${esc(S.nombreOrg(m.org_id))}</b>: <b>${S.notas.length}</b> notas visibles de <b>${num(S.total)}</b></span>`
+    : `<span>${esc(S.user.email)} · sin organización</span>`) + '<button type="button" class="sec mini" id="salir">Salir</button>';
+  $('sin-acceso').hidden = !!m; $('con-acceso').hidden = !m; $('admin').hidden = !S.esAdmin;
+  if (!m) return;
+  $('f-pedir').hidden = !S.pideEn.length; $('solo-lectura').hidden = !!S.pideEn.length;
+  $('pedir-org').innerHTML = S.opts(S.pideEn.map(id => [id, S.nombreOrg(id)]), $('pedir-org').value || m.org_id);
+  $('l-pedir-org').hidden = S.pideEn.length < 2;
+  $('notas').innerHTML = S.notas.length ? S.notas.map(n => `<div class="nota"><div class="cab"><b>${esc(n.titulo)}</b>
+    <span class="chip al-${n.alcance}">${n.alcance === 'empresa' ? 'Toda la empresa' : 'Solo ' + esc(S.nombreOrg(n.org_id))}</span></div>
+    <p>${esc(n.contenido)}</p></div>`).join('') : '<p class="vacio">No hay notas que puedas ver.</p>';
+  $('alta-nota').hidden = !S.esAdmin;
+  if (S.esAdmin) {
+    $('nota-org').innerHTML = S.opts(S.adminOrgs.map(id => [id, S.nombreOrg(id)]), $('nota-org').value);
+    $('nota-alcance').innerHTML = S.opts([['org', 'Solo esa organización']].concat(S.adminEmpresa ? [['empresa', 'Toda la empresa']] : []), $('nota-alcance').value);
+  }
+}
+
+// ── En vivo: tareas con sus pasos y consumo ──
+async function cargarVivo(forzar) {
+  if (!S.user || !S.mias.length) return;
+  const [t, c, f] = await Promise.all([
+    sb.from('cm_tareas').select('id,org_id,pregunta,estado,plan,respuesta,motivo,creado').order('creado', { ascending: false }).limit(12),
+    sb.rpc('cm_consumo_visible'), sb.rpc('cm_facturacion')]);
+  if (t.error) return;
+  S.tareas = t.data || []; S.factura = f.data || []; S.consumo = {};
+  (c.data || []).forEach(r => { S.consumo[r.org_id] = r; });
+  const tj = JSON.stringify(S.tareas);
+  if (forzar || tj !== S._tj) { S._tj = tj; pintarTareas(); }
+  if (S.esAdmin && S.pintarConsumo) S.pintarConsumo();
+}
+function pintarTareas() {
+  $('tareas').innerHTML = S.tareas.length ? S.tareas.map(t => {
+    const plan = Array.isArray(t.plan) ? t.plan : [];
+    let tot = 0;
+    const pasos = plan.map(p => {
+      const m = S.modelo(p.modelo), listo = p.estado === 'listo', suma = (p.tokens_entrada || 0) + (p.tokens_salida || 0);
+      tot += suma;
+      return `<li class="paso ${p.papel === 'talacha' ? 'talacha' : 'orquestador'}${listo ? '' : ' vivo'}">
+        <div><span class="chip ${esc(m.tipo)}">${p.papel === 'talacha' ? 'Talacha' : 'Orquesta'} · ${esc(m.nombre)}</span> ${esc(p.titulo)}</div>
+        <div class="tok">${listo ? `${num(p.tokens_entrada)} de entrada + ${num(p.tokens_salida)} de salida = ${num(suma)} tokens` : 'trabajando…'}</div>
+        ${p.salida ? `<details><summary>Ver qué hizo</summary><pre>${esc(p.salida)}</pre></details>` : ''}</li>`;
+    }).join('');
+    return `<div class="tarea ${esc(t.estado)}"><div class="cab"><span class="est">${EST[t.estado] || esc(t.estado)}</span>
+      <span>${esc(S.nombreOrg(t.org_id))} · ${hora(t.creado)}</span></div>
+      <p class="preg">${esc(t.pregunta)}</p>${pasos ? `<ol class="pasos">${pasos}</ol>` : ''}
+      ${t.respuesta ? `<div class="resp">${esc(t.respuesta)}</div>` : ''}${t.motivo ? `<div class="motivo">${esc(t.motivo)}</div>` : ''}
+      ${tot ? `<p class="tok">Total de la tarea: ${num(tot)} tokens</p>` : ''}</div>`;
+  }).join('') : '<p class="vacio">Todavía no hay tareas en lo que puedes ver.</p>';
+}
+let espera = null;
+const vivo = () => { clearTimeout(espera); espera = setTimeout(cargarVivo, 250); };
+function suscribir() {
+  S.canal = sb.channel('cm-vivo')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'cm_tareas' }, vivo)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'cm_uso' }, vivo)
+    .subscribe(st => {
+      S.rt = st; $('rt').className = 'punto' + (st === 'SUBSCRIBED' ? ' ok' : '');
+      $('rt-texto').textContent = st === 'SUBSCRIBED' ? 'En vivo por Supabase Realtime' : 'Sin conexión en vivo: se actualiza cada 4 segundos';
+    });
+}
+// Red de seguridad: si Realtime no está o hay tareas en curso, también se consulta cada 4 s.
+setInterval(() => { if (S.user && (S.rt !== 'SUBSCRIBED' || S.tareas.some(t => t.estado === 'en_fila' || t.estado === 'trabajando'))) cargarVivo(); }, 4000);
+
+$('f-pedir').addEventListener('submit', async e => {
+  e.preventDefault();
+  const texto = $('pedir-texto').value.trim();
+  if (!texto) return;
+  const id = await S.rpc('cm_pedir', { p_org: $('pedir-org').value, p_pregunta: texto }, 'msg-pedir', 'En la fila. Mira los pasos aquí abajo.');
+  if (id) { $('pedir-texto').value = ''; cargarVivo(true); }
+});
+$('f-nota').addEventListener('submit', async e => {
+  e.preventDefault();
+  const ok = await S.rpc('cm_guardar_nota', { p_org: $('nota-org').value, p_alcance: $('nota-alcance').value, p_titulo: $('nota-titulo').value, p_contenido: $('nota-contenido').value }, 'msg-nota', 'Nota guardada.');
+  if (ok) { $('nota-titulo').value = ''; $('nota-contenido').value = ''; cargarTodo(); }
+});
+$('viendo').addEventListener('click', e => { if (e.target.id === 'salir') sb.auth.signOut(); });
+
+if (window.CM_ADMIN) window.CM_ADMIN(S);
+sb.auth.onAuthStateChange((ev, ses) => {
+  const u = (ses && ses.user) || null;
+  if ((u && u.id) === (S.user && S.user.id)) return;
+  setTimeout(() => sesion(u), 0);
+});
+contadores();
+setInterval(contadores, 5000);
+})();
