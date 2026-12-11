@@ -6,7 +6,8 @@ use strands::models::bedrock::BedrockModel;
 async fn main() -> strands::Result<()> {
     let ids: Vec<String> = std::env::args().skip(1).collect();
     for id in ids {
-        let model = BedrockModel::builder().model_id(id.as_str()).region("us-east-1").max_tokens(100).build();
+        let extra: Option<serde_json::Value> = std::env::var("HOLA_EXTRA").ok().and_then(|x| serde_json::from_str(&x).ok());
+        let model = BedrockModel::builder().model_id(id.as_str()).region("us-east-1").max_tokens(500).maybe_additional_request_fields(extra).build();
         let mut agent = Agent::builder().model(model).system_prompt("Responde en una frase corta.").printer(false).build()?;
         let herramientas: Vec<String> = agent.tools().iter().map(|t| t.name().to_owned()).collect();
         let t0 = std::time::Instant::now();
