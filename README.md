@@ -1,4 +1,4 @@
-# Constanza Multiplayer
+# Hermes Multiplayer · backed by Supabase
 
 **Un agente, muchos equipos: usuarios, permisos, conocimiento compartido y tokens medidos por cliente.**
 

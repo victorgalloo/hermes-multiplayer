@@ -5,6 +5,7 @@ body { margin:0; background:var(--fondo); color:var(--texto); font:16px/1.45 sys
 header, main, footer { max-width:760px; margin:0 auto; padding:0 16px; }
 header { padding-top:28px; }
 h1 { margin:0 0 6px; font-size:1.9rem; letter-spacing:-.02em; }
+h1 small { font-size:.5em; font-weight:600; color:var(--verde); white-space:nowrap; }
 h1::before { content:"●"; color:var(--verde); margin-right:8px; font-size:1.2rem; vertical-align:middle; }
 h2 { margin:0 0 12px; font-size:1.15rem; }
 h3 { margin:20px 0 6px; font-size:1rem; }
