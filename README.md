@@ -10,6 +10,10 @@
 
 Demo: https://victorgalloo.github.io/hermes-multiplayer/
 
+**Video (58 s): cómo se construyó en el evento y la app funcionando** → https://victorgalloo.github.io/hermes-multiplayer/media/hermes-multiplayer.mp4
+
+[![Video de 58 segundos: el repositorio creciendo y la app funcionando](media/hermes-multiplayer.jpg)](https://victorgalloo.github.io/hermes-multiplayer/media/hermes-multiplayer.mp4)
+
 ## Cómo funciona
 - **Supabase** es el plano de control: Auth (usuarios reales), Postgres con RLS (gobierno de datos) y Realtime (tablero en vivo).
 - **Multitenant interno:** una empresa raíz; debajo áreas internas y clientes. Cada org elige su modelo de talacha.
