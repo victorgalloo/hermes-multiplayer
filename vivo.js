@@ -67,7 +67,7 @@
     caja.classList.toggle('activo', curso > 0);
     const u = d[0];
     estado.innerHTML = curso ? `<b>${curso} ${curso === 1 ? 'tarea' : 'tareas'} en curso</b> ahora mismo`
-      : u ? `Última tarea: ${NOMBRE[u.tipo] || 'un equipo'} · ${num(u.tokens)} tokens · hace ${hace(u.hace_s)}` : 'Todavía nadie pide nada. Sé el primero.';
+      : u ? `Última tarea: ${NOMBRE[u.tipo] || 'un equipo'} · ${num(u.tokens)}\u00a0tokens · hace\u00a0${hace(u.hace_s).replace(' ', '\u00a0')}` : 'Todavía nadie pide nada. Sé el primero.';
   }
   tic(); setInterval(tic, 2500);
 })();
