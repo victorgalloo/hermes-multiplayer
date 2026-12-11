@@ -202,7 +202,7 @@ solas porque llegó un commit más nuevo.
 - **Los extras se probaron a mano.** La analítica y el ocultamiento de datos personales se probaron desde la
   pantalla, una vez cada uno. Del conocimiento en vivo no hay prueba registrada. Ninguno de los tres está en los
   programas de prueba.
-- **Dos candados escritos pero no disparados:** el tope de 40 tareas por hora y el rechazo por presupuesto agotado.
+- **Dos candados escritos pero no disparados:** el tope de tareas por hora (150 desde las 20:27) y el rechazo por presupuesto agotado.
 - **El trabajador no revive solo.** Quedó corriendo en el servidor, pero si la máquina se reinicia hay que
   arrancarlo otra vez.
 - **La demo se puede desordenar.** Como la contraseña de demo es pública, cualquier visitante entra como

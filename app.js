@@ -41,7 +41,7 @@ async function entrar(correo, pass, registrar) {
   if (registrar && !r.data.session) return msg('msg-publico', 'Cuenta creada. Ahora entra con tu correo y contraseña.');
   msg('msg-publico', '');
 }
-$('demos').innerHTML = (C.demos || []).map((d, i) => `<button type="button" data-demo="${i}">${esc(d.etiqueta)}</button>`).join('');
+$('demos').innerHTML = (C.demos || []).map((d, i) => `<button type="button" class="sec" data-demo="${i}">${esc(d.etiqueta)}</button>`).join('');
 $('demos').addEventListener('click', e => { const b = e.target.closest('[data-demo]'); if (b) entrar(C.demos[b.dataset.demo].correo, C.demoPass, false); });
 $('f-entrar').addEventListener('submit', e => { e.preventDefault(); entrar($('en-correo').value.trim(), $('en-pass').value, (e.submitter || {}).dataset?.accion === 'registrar'); });
 if (C.repo) $('liga-repo').href = C.repo;
@@ -64,12 +64,12 @@ $('j-preguntas').addEventListener('click', e => { const b = e.target.closest('[d
 $('f-juega').addEventListener('submit', e => { e.preventDefault(); jugar($('j-texto').value); });
 const TIPO = { cliente: 'Un cliente', area: 'Un área interna', empresa: 'La empresa' };
 const ESTADO = { en_fila: 'en fila', trabajando: 'trabajando…', lista: 'lista', rechazada: 'rechazada' };
-const hace = s => s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.floor(s / 60)} min` : `hace ${Math.floor(s / 3600)} h`;
+const hace = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`;
 async function sala() {
   if (S.user) return;
   const { data, error } = await sb.rpc('cm_actividad_publica');
   if (error || !Array.isArray(data)) return;
-  $('sala').innerHTML = data.length ? data.map(t => `<div class="fila-sala ${t.estado}"><span class="punto"></span><b>${TIPO[t.tipo] || 'Un equipo'}</b><span>${ESTADO[t.estado] || esc(t.estado)}</span><span>${num(t.tokens)} tokens${t.modelos ? ' · ' + t.modelos + (t.modelos == 1 ? ' modelo' : ' modelos') : ''}</span><span class="cuando">${hace(t.hace_s)}</span></div>`).join('')
+  $('sala').innerHTML = data.length ? data.map(t => `<div class="fila-sala ${t.estado}"><span class="punto"></span><b>${TIPO[t.tipo] || 'Un equipo'}</b><span>${ESTADO[t.estado] || esc(t.estado)}</span><span>${num(t.tokens)} tokens</span><span class="cuando">${hace(t.hace_s)}</span></div>`).join('')
     : '<p class="peq">Todavía nadie pide nada. Sé el primero.</p>';
 }
 

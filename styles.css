@@ -183,3 +183,6 @@ button.chipb.act { color:var(--verde); border-color:var(--bosque); background:tr
 .fila-sala.trabajando .punto, .fila-sala.en_fila .punto { animation:late 1s ease-in-out infinite; }
 @keyframes late { 50% { opacity:.25; } }
 @media (prefers-reduced-motion: reduce) { .fila-sala .punto { animation:none !important; } }
+.paso { margin:16px 0 0; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--verde); }
+#j-preguntas { display:grid; grid-template-columns:1fr; }
+#j-preguntas button.chipb { width:100%; }

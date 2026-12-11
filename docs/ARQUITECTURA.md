@@ -171,7 +171,7 @@ Lo que hace el trabajador con cada tarea (`worker/worker.py`):
 
 1. **La toma.** Cada 2 segundos busca la tarea `en_fila` más vieja y la marca `trabajando`. El cambio solo procede
    si la tarea seguía en fila, así dos trabajadores no agarran la misma.
-2. **Revisa tres candados.** Tope de 40 tareas por hora en toda la plataforma; presupuesto del mes de la
+2. **Revisa tres candados.** Tope de 150 tareas por hora en toda la plataforma; presupuesto del mes de la
    organización (se revisa otra vez, además de la revisión de `cm_pedir`); y que la organización tenga un
    orquestador de tipo `frontera` y un modelo de talacha activos. Si alguno falla, la tarea queda `rechazada` con
    su motivo.
@@ -417,7 +417,7 @@ Reglas:
 | Datos ficticios de la demo | Existe | `supabase/seed.sql` |
 | Instalación, usuarios de demo y prueba de aislamiento | Existe | `setup.sh` |
 | Pantalla: tareas en vivo, conocimiento en vivo, tableros en cinco pestañas y administración | Existe | `index.html`, `app.js`, `admin.js`, `styles.css`, `config.js` |
-| Trabajador: llama a los modelos, mide tokens y latencia, aplica el tope de 40 tareas por hora | Existe | `worker/worker.py` |
+| Trabajador: llama a los modelos, mide tokens y latencia, aplica el tope de 150 tareas por hora | Existe | `worker/worker.py` |
 | Registro de medidas en PostHog LLM Analytics | Existe, opcional: sin llave configurada no manda nada | `worker/worker.py`, función `a_posthog` |
 | Ocultar datos personales antes de la fila, y los tableros | Existe | `supabase/schema.sql`: `cm_enmascarar`, `cm_proteger_tarea`, `cm_seguridad`, `cm_tableros`, `cm_analitica_modelos` |
 | Pruebas por la API: punta a punta y administración | Existe | `pruebas/punta_a_punta.py`, `pruebas/administracion.py` |

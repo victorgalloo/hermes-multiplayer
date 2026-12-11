@@ -12,7 +12,7 @@ CONF = os.path.expanduser("~/.config/supabase-builderday")
 LOG = os.path.expanduser("~/builder-day/multiplayer/worker.log")
 REGION = "us-east-1"
 MAX_TOKENS = 400
-TOPE_HORA = 40
+TOPE_HORA = 150  # la portada deja que la sala pida sin registrarse
 PAUSA = 2
 
 def log(*a):
