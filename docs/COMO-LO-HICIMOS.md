@@ -40,7 +40,7 @@ flowchart TD
 
 - **Victor Jiménez Gallo**, Experto en procesos comerciales educativos + IA en SuperLeads, estuvo en el evento.
   Decidió qué se construía y corrigió el rumbo sobre la marcha: a las 19:24 cambió quién lo construía, a las 19:30
-  el nombre y a las 19:47 pidió sumar la analítica de modelos. No escribió código. Los commits llevan su nombre porque los agentes trabajan con su cuenta de
+  el nombre, a las 19:47 pidió sumar la analítica de modelos y a las 19:55 la parte de seguridad. No escribió código. Los commits llevan su nombre porque los agentes trabajan con su cuenta de
   GitHub.
 - **Constanza** es el agente personal de Victor: recibe sus mensajes de WhatsApp, convierte cada pedido en un
   encargo por escrito (qué hacer, con qué reglas, para qué hora) y se lo pasa a quien lo ejecuta. Ojo con los
@@ -49,7 +49,8 @@ flowchart TD
   pantalla, trabajador, instalación y pruebas. Otra sesión del mismo modelo escribió esta documentación, en un
   clon aparte del repositorio y tocando solo la carpeta `docs/`, para no estorbar al que programaba.
 - **Una tercera sesión, en la laptop de Victor en el evento**, aplicó el cambio de nombre, renombró el
-  repositorio, entregó el proyecto al evento y agregó dos extras: conocimiento en vivo y analítica de modelos.
+  repositorio, entregó el proyecto al evento y agregó tres extras: conocimiento en vivo, analítica de modelos y el
+  ocultamiento de datos personales con su tablero de seguridad.
 - **Un programa de capturas** tomó fotos de la página pública y de la lista de commits más o menos cada minuto. De ahí
   salen las imágenes de este documento y el material del video.
 
@@ -120,15 +121,20 @@ resultados).
 | 19:49 | Prueba de Realtime con RLS, con dos usuarios escuchando a la vez | Resultados |
 | 19:49:51 | Commit: analítica de modelos en vivo y registro en PostHog, pedida por Victor a las 19:47 | `git log`, archivo de estado |
 | 19:50:45 | Commit: prueba de las funciones de administración | `git log` |
-| 19:55 | Construcción cerrada, con resultados por escrito | Resultados |
+| 19:52 | Prueba de la analítica desde la pantalla, con una tarea del Colegio | Archivo de estado |
+| 19:55 | Quien construyó la base, la pantalla y el trabajador cierra su parte, con resultados por escrito | Resultados |
+| 19:56:23 | Commit: datos personales ocultos antes de la fila y tablero de seguridad, pedidos por Victor a las 19:55 | `git log`, archivo de estado |
+| 19:57 | Prueba desde la pantalla: un correo y un teléfono escritos en una petición salen ocultos | Archivo de estado |
+| 19:58 | Esta documentación queda completa en el repositorio | `git log` |
 
 Del pedido a la primera página pública pasaron 14 minutos; a la primera tarea con tokens medidos, 15; al cierre
 con pruebas, 37. A las 19:55 el repositorio llevaba 17 commits (`git log`).
 
 ## 6. Qué se probó y con qué números
 
-Todas las cifras de esta sección salen del archivo de resultados que escribió quien construyó, al terminar sus
-pruebas. Las pruebas se corrieron contra el proyecto real de Supabase, no contra una simulación.
+Las cifras de esta sección salen del archivo de resultados que escribió quien construyó, al terminar sus pruebas;
+las dos últimas filas, del archivo de estado. Las pruebas se corrieron contra el proyecto real de Supabase, no
+contra una simulación.
 
 | Prueba | Resultado |
 |---|---|
@@ -146,6 +152,8 @@ pruebas. Las pruebas se corrieron contra el proyecto real de Supabase, no contra
 | Pantalla sin navegador | Con el código real de la pantalla sobre un navegador simulado: el administrador ve 7 notas de 7 y los costos; el Colegio ve 4 de 7 y no ve costos; la Universidad ve 5 de 7 y no ve administración; 0 errores |
 | Página pública | Los cinco archivos del sitio responden bien y son idénticos al último commit |
 | Contadores públicos a las 19:54 | 5 organizaciones, 2 clientes, 5 usuarios, 7 notas, 13 tareas, todas terminadas; 10,997 tokens de modelos de frontera y 4,937 de modelos abiertos |
+| Analítica de modelos, 19:52 | Una tarea pedida desde la pantalla como Colegio subió la tabla de 27 a 32 llamadas, y de 8 a 13 las registradas también en PostHog |
+| Datos personales, 19:57 | Un correo y un teléfono escritos en una petición del Colegio salieron como «[correo oculto]» y «[teléfono oculto]»; en la base no quedó el dato original |
 
 Antes de construir se probaron los cinco modelos del catálogo con una llamada real cada uno; los cinco
 contestaron en entre 0.4 y 2.5 segundos (archivo de modelos probados, 19:22).
@@ -190,6 +198,9 @@ solas porque llegó un commit más nuevo.
 - **No se probó en un navegador real por quien construyó.** Sus pruebas fueron por la API y con un navegador
   simulado; no vio estilos, ni el aspecto en celular, ni la descarga del CSV. La revisión en navegador la hizo otra
   sesión a las 19:34, con el usuario del Colegio (archivo de la entrega).
+- **Los extras se probaron a mano.** La analítica y el ocultamiento de datos personales se probaron desde la
+  pantalla, una vez cada uno. Del conocimiento en vivo no hay prueba registrada. Ninguno de los tres está en los
+  programas de prueba.
 - **Dos candados escritos pero no disparados:** el tope de 40 tareas por hora y el rechazo por presupuesto agotado.
 - **El trabajador no revive solo.** Quedó corriendo en el servidor, pero si la máquina se reinicia hay que
   arrancarlo otra vez.
