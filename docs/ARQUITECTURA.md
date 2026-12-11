@@ -134,6 +134,7 @@ sequenceDiagram
   Persona->>Sitio: Escribe su pregunta
   Sitio->>Base: Llama cm_pedir con la organización y la pregunta
   Base->>Base: Valida rol, largo y presupuesto del mes
+  Base->>Base: Oculta correos, CURP, tarjetas y teléfonos de la pregunta
   Base->>Base: Crea la tarea en fila y anota en la bitácora
   Base-->>Vivo: Cambio en cm_tareas
   Vivo-->>Sitio: La tarea aparece en la lista
@@ -160,6 +161,10 @@ Lo que hace la base antes de aceptar la tarea (`supabase/schema.sql`, función `
 - La pregunta debe medir de 1 a 400 caracteres.
 - Si el consumo del mes ya alcanzó el tope de la organización, la tarea se guarda como `rechazada` con el motivo
   «Presupuesto del mes agotado» y queda renglón en la bitácora. No se llama a ningún modelo.
+- **Datos personales fuera de los modelos.** Antes de que la tarea entre a la fila, un disparador
+  (`cm_proteger_tarea`, con la función `cm_enmascarar`) cambia correos, CURP, números de tarjeta y teléfonos por
+  una marca como «[correo oculto]». El texto original no se guarda; en la bitácora queda solo qué tipo de dato se
+  ocultó y cuántos.
 - Una tarea pasa por estos estados: `en_fila` → `trabajando` → `lista`, o `rechazada` con su motivo.
 
 Lo que hace el trabajador con cada tarea (`worker/worker.py`):
@@ -262,6 +267,7 @@ Quien no tiene membresía activa no ve nada: sin política que lo permita, RLS n
 | Notas propias de una organización | Las de todas | Solo las de la suya | Solo las de la suya | Solo las de la suya |
 | Tareas y consumo | Los de todas | Solo los de la suya | Solo los de la suya | Solo los de la suya |
 | Analítica de modelos | La de todas | Solo la de la suya | Solo la de la suya | Solo la de la suya |
+| Tablero de seguridad, solo conteos | El de todas | Solo el de la suya | Solo el de la suya | Solo el de la suya |
 | Su precio final, ya con margen | Sí | El de la suya | El de la suya | El de la suya |
 | Bitácora | La de todas | Solo la de la suya | No | No |
 
@@ -334,7 +340,7 @@ Cómo está hecho (todo en `supabase/schema.sql`):
 7. **Bitácora.** Cada función de escritura deja un renglón en `cm_bitacora` con quién, qué y cuándo. Acciones que
    se registran: `tarea_pedida`, `tarea_rechazada_presupuesto`, `invitacion`, `invitacion_usada`,
    `miembro_agregado`, `rol_cambiado`, `miembro_activado`, `miembro_desactivado`, `org_configurada`,
-   `precio_capturado`, `nota_guardada`, `cliente_creado`; y las del trabajador, `tarea_lista` y `tarea_rechazada`. Los usuarios no pueden escribir ni borrar la bitácora;
+   `precio_capturado`, `nota_guardada`, `cliente_creado`, `dato_sensible_ocultado`; y las del trabajador, `tarea_lista` y `tarea_rechazada`. Los usuarios no pueden escribir ni borrar la bitácora;
    solo la leen los administradores de cada organización.
 8. **El trabajador es la excepción vigilada.** Usa la llave de servicio, que se salta RLS, y por eso vive solo en
    el servidor y nunca en el repo ni en el navegador. Él mismo acota qué notas pide (paso 3 de la sección 4).
@@ -342,12 +348,17 @@ Cómo está hecho (todo en `supabase/schema.sql`):
    `cm_uso`, `cm_conocimiento`) usan las mismas políticas: Supabase Realtime revisa la política de lectura por cada
    persona suscrita, así que una nota nueva solo le aparece a quien podría leerla. La pantalla lo dice tal cual:
    avisa cuántas notas existen en la empresa que no son para tu rol.
-10. **Qué sale de Supabase.** Solo dos cosas: las preguntas y las notas permitidas van a los modelos en Bedrock
+10. **Datos personales ocultos antes de la fila.** Como se explica en la sección 4, correos, CURP, tarjetas y
+    teléfonos se ocultan en la base antes de que cualquier modelo vea la pregunta. La pantalla tiene un tablero
+    «Seguridad y gobierno de datos» que sale de la función `cm_seguridad`: solo conteos (datos ocultados, llamadas
+    registradas, tareas frenadas, accesos activos y desactivados) y solo de las organizaciones que puedes ver. Los
+    riesgos que cubre, uno por uno, están en [SEGURIDAD.md](SEGURIDAD.md).
+11. **Qué sale de Supabase.** Solo dos cosas: las preguntas y las notas permitidas van a los modelos en Bedrock
     para poder contestar, y las medidas de cada llamada van a PostHog si está configurado. A PostHog llegan el
     modelo, los tokens, la latencia, el papel y el identificador y nombre de la organización; nunca el texto. La
     analítica que se ve en pantalla no viene de PostHog: sale de `cm_uso` por la función `cm_analitica_modelos`,
     que respeta la misma política de lectura.
-11. **Lo público son solo conteos.** `cm_resumen_publico` es lo único que puede llamar alguien sin sesión y
+12. **Lo público son solo conteos.** `cm_resumen_publico` es lo único que puede llamar alguien sin sesión y
    regresa números (organizaciones, clientes, usuarios, notas, tareas, tokens por tipo de modelo): ningún nombre
    ni texto.
 
@@ -402,7 +413,8 @@ Reglas:
 | Pantalla: tareas en vivo, conocimiento en vivo, analítica de modelos y administración | Existe | `index.html`, `app.js`, `admin.js`, `styles.css`, `config.js` |
 | Trabajador: llama a los modelos, mide tokens y latencia, aplica el tope de 40 tareas por hora | Existe | `worker/worker.py` |
 | Registro de medidas en PostHog LLM Analytics | Existe, opcional: sin llave configurada no manda nada | `worker/worker.py`, función `a_posthog` |
-| Prueba de punta a punta por la API | Existe | `pruebas/punta_a_punta.py` |
+| Ocultar datos personales antes de la fila y tablero de seguridad | Existe | `supabase/schema.sql`: `cm_enmascarar`, `cm_proteger_tarea`, `cm_seguridad` |
+| Pruebas por la API: punta a punta y administración | Existe | `pruebas/punta_a_punta.py`, `pruebas/administracion.py` |
 | Cómo se deja corriendo el trabajador en el servidor | **No está en el repo**: se arranca a mano | sin dato |
 | Todo lo de la sección 10 | **Planeado** | sin dato |
 
@@ -427,12 +439,15 @@ clientes reales faltaría, por lo menos:
 - **El trabajador usa la llave de servicio**, que se salta RLS. El aislamiento del conocimiento dentro del
   trabajador depende de su propio código, no de la base. En producción convendría que leyera con la identidad de
   quien pidió la tarea, o por una función que aplique las mismas reglas.
+- **El ocultamiento de datos personales es por patrones.** Detecta correos, CURP, tarjetas y teléfonos; no detecta
+  nombres ni direcciones. Las notas de conocimiento no pasan por ese filtro y las respuestas de los modelos no se
+  revisan antes de mostrarse. Más detalle en [SEGURIDAD.md](SEGURIDAD.md).
 - **A PostHog sale el nombre de la organización** junto con las medidas. Con clientes reales habría que mandar solo
   un identificador y firmar con ese proveedor el tratamiento de datos.
 - **Bitácora.** Los usuarios no pueden alterarla, pero quien tenga la llave de servicio sí. Para auditoría formal:
   bitácora de solo agregar, con respaldo fuera de la base.
-- **Pruebas automáticas en cada cambio.** Hoy la comprobación es `setup.sh` y `pruebas/punta_a_punta.py`, corridas
-  a mano. Falta que corran solas con cada cambio y una revisión de seguridad externa.
+- **Pruebas automáticas en cada cambio.** Hoy la comprobación es `setup.sh` y los dos programas de `pruebas/`,
+  corridos a mano. Falta que corran solas con cada cambio y una revisión de seguridad externa.
 - **Más de una empresa.** El modelo de datos permite varias empresas raíz, pero solo se ha probado con una, y el
   resumen público cuenta todo junto.
 - **Proyecto de Supabase compartido.** Las tablas viven en un proyecto que ya existía, por eso el prefijo `cm_`.
