@@ -135,6 +135,7 @@ async function cargarVivo(forzar) {
     sb.from('cm_tareas').select('id,org_id,pregunta,estado,plan,respuesta,motivo,creado').order('creado', { ascending: false }).limit(12),
     sb.rpc('cm_consumo_visible'), sb.rpc('cm_facturacion'), sb.rpc('cm_analitica_modelos')]);
   if (!a.error) pintarAnalitica(a.data || []);
+  sb.rpc('cm_seguridad').then(r => { if (!r.error && r.data) pintarSeguridad(r.data); });
   if (t.error) return;
   S.tareas = t.data || []; S.factura = f.data || []; S.consumo = {};
   (c.data || []).forEach(r => { S.consumo[r.org_id] = r; });
@@ -151,6 +152,18 @@ function pintarAnalitica(filas) {
     return `<tr><td><span class="chip ${esc(m.tipo)}">${esc(m.nombre)}</span></td><td>${num(r.llamadas)}</td><td>${num(r.tokens_entrada)}</td><td>${num(r.tokens_salida)}</td><td>${seg(r.ms_promedio)}</td><td>${num(r.en_posthog)}</td></tr>`;
   }).join('')}</tbody></table>` : '<p class="vacio">Todavía no hay llamadas a modelos en lo que puedes ver.</p>';
   $('analitica-ph').textContent = filas.length ? `${num(ph)} de ${num(tot)} llamadas también están en PostHog LLM Analytics. Allá solo llegan medidas (modelo, tokens, latencia y organización): el texto no sale de Supabase.` : '';
+}
+// ── Seguridad: conteos reales de lo que la base ocultó, frenó y registró (solo de lo que este rol puede ver) ──
+function pintarSeguridad(d) {
+  const T = { correo: 'correos', telefono: 'teléfonos', curp: 'CURP', tarjeta: 'tarjetas' };
+  const tipos = Object.entries(d.por_tipo || {}).map(([k, n]) => `${num(n)} ${T[k] || esc(k)}`).join(' · ');
+  $('seguridad').innerHTML = [
+    `<b>${num(d.datos_ocultados)}</b> datos personales ocultados en <b>${num(d.peticiones_protegidas)}</b> peticiones antes de llegar a un modelo${tipos ? ` (${tipos})` : ''}.`,
+    `<b>${num(d.llamadas)}</b> llamadas a modelos, cada una registrada con su organización, modelo y tokens.`,
+    `<b>${num(d.frenadas)}</b> de <b>${num(d.tareas)}</b> tareas frenadas por las reglas (presupuesto, tope o configuración) sin gastar tokens.`,
+    `<b>${num(d.accesos_activos)}</b> accesos activos y <b>${num(d.accesos_cortados)}</b> desactivados. Nadie entra sin invitación.`,
+    'Las llaves de los modelos viven en el servidor: ningún usuario ni cliente tiene una.'
+  ].map(x => `<li>${x}</li>`).join('');
 }
 function pintarTareas() {
   $('tareas').innerHTML = S.tareas.length ? S.tareas.map(t => {

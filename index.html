@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://victorgalloo.github.io/hermes-multiplayer/">
 <meta name="theme-color" content="#0f1512">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1512'/%3E%3Ccircle cx='32' cy='22' r='9' fill='%233ecf8e'/%3E%3Ccircle cx='16' cy='44' r='7' fill='%237fe3b5'/%3E%3Ccircle cx='32' cy='48' r='7' fill='%237fe3b5'/%3E%3Ccircle cx='48' cy='44' r='7' fill='%237fe3b5'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=1952">
+<link rel="stylesheet" href="styles.css?v=1957">
 </head>
 <body>
 <header>
@@ -52,6 +52,7 @@
     </form>
     <p id="solo-lectura" class="aviso" hidden>Tu rol es de lector: puedes leer, pero no pedir tareas.</p>
     <p id="msg-pedir" class="msg"></p>
+    <p class="peq">Prueba de seguridad: escribe un correo o un teléfono en tu petición. La base lo oculta antes de la fila y ningún modelo lo recibe.</p>
     <p class="peq"><span id="rt" class="punto"></span> <span id="rt-texto">Conectando en vivo…</span></p>
     <div id="tareas"></div>
   </article>
@@ -79,6 +80,13 @@
     <p class="peq"><span id="rt-a" class="punto"></span> <span>En vivo desde Supabase: cada llamada a un modelo suma aquí al terminar. Solo cuenta lo que tu rol puede leer.</span></p>
     <div id="analitica" class="tabla"></div>
     <p id="analitica-ph" class="peq"></p>
+  </article>
+
+  <article>
+    <h2>Seguridad y gobierno de datos</h2>
+    <p class="peq">Una sola puerta en lugar de licencias sueltas: todo pasa por Supabase, con permisos, registro y datos personales fuera de los modelos.</p>
+    <ul id="seguridad" class="seg"></ul>
+    <p class="peq"><a href="https://github.com/victorgalloo/hermes-multiplayer/blob/main/docs/SEGURIDAD.md">Riesgos que cubre y lo que falta</a></p>
   </article>
 
   <div id="admin" hidden>
@@ -133,8 +141,8 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=1952"></script>
-<script src="admin.js?v=1952"></script>
-<script src="app.js?v=1952"></script>
+<script src="config.js?v=1957"></script>
+<script src="admin.js?v=1957"></script>
+<script src="app.js?v=1957"></script>
 </body>
 </html>

@@ -449,6 +449,65 @@ $$;
 revoke all on function public.cm_analitica_modelos() from public, anon;
 grant execute on function public.cm_analitica_modelos() to authenticated;
 
+-- ───────────── Seguridad: datos personales fuera de los modelos ─────────────
+-- Antes de que una petición entre a la fila (y de ahí a cualquier modelo) se ocultan correos, CURP,
+-- números de tarjeta y teléfonos. El texto original no se guarda; en la bitácora queda solo el tipo y la cantidad.
+create or replace function public.cm_enmascarar(p text, out texto text, out hallazgos jsonb)
+language plpgsql immutable set search_path = public as $$
+declare
+  reglas text[][] := array[
+    array['correo',   '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}',          '[correo oculto]'],
+    array['curp',     '\m[A-Za-z]{4}[0-9]{6}[HMhm][A-Za-z]{5}[A-Za-z0-9]{2}\M',   '[CURP oculta]'],
+    array['tarjeta',  '\m(?:[0-9][ -]?){12,18}[0-9]\M',                           '[tarjeta oculta]'],
+    array['telefono', '(?:\+52[ -]?)?\m(?:[0-9][ -]?){9}[0-9]\M',                 '[teléfono oculto]']];
+  i int; n int;
+begin
+  texto := coalesce(p, ''); hallazgos := '{}'::jsonb;
+  for i in 1 .. array_length(reglas, 1) loop
+    select count(*) into n from regexp_matches(texto, reglas[i][2], 'g');
+    if n > 0 then
+      texto := regexp_replace(texto, reglas[i][2], reglas[i][3], 'g');
+      hallazgos := hallazgos || jsonb_build_object(reglas[i][1], n);
+    end if;
+  end loop;
+end $$;
+
+create or replace function public.cm_tg_proteger_tarea() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  select * into r from cm_enmascarar(new.pregunta);
+  if r.hallazgos <> '{}'::jsonb then
+    new.pregunta := r.texto;
+    perform cm_log(new.org_id, 'dato_sensible_ocultado', jsonb_build_object('tarea', new.id, 'tipos', r.hallazgos));
+  end if;
+  return new;
+end $$;
+drop trigger if exists cm_proteger_tarea on public.cm_tareas;
+create trigger cm_proteger_tarea before insert on public.cm_tareas
+  for each row execute function public.cm_tg_proteger_tarea();
+
+-- Tablero de seguridad: solo conteos, y solo de las organizaciones que quien pregunta puede ver.
+create or replace function public.cm_seguridad() returns json
+language sql stable security definer set search_path = public as $$
+  with mias as (select o.id from cm_orgs o where o.id in (select cm_mis_orgs()) or cm_es_admin_de(o.id)),
+  b as (select detalle from cm_bitacora where accion = 'dato_sensible_ocultado' and org_id in (select id from mias))
+  select json_build_object(
+    'peticiones_protegidas', (select count(*) from b),
+    'datos_ocultados', (select coalesce(sum(v.value::int), 0) from b, jsonb_each_text(b.detalle -> 'tipos') v),
+    'por_tipo', (select coalesce(jsonb_object_agg(k, s), '{}'::jsonb) from (
+        select v.key k, sum(v.value::int) s from b, jsonb_each_text(b.detalle -> 'tipos') v group by v.key) x),
+    'tareas', (select count(*) from cm_tareas where org_id in (select id from mias)),
+    'frenadas', (select count(*) from cm_tareas where estado = 'rechazada' and org_id in (select id from mias)),
+    'llamadas', (select count(*) from cm_uso where org_id in (select id from mias)),
+    'accesos_activos', (select count(*) from cm_miembros where activo and org_id in (select id from mias)),
+    'accesos_cortados', (select count(*) from cm_miembros where not activo and org_id in (select id from mias)))
+$$;
+revoke all on function public.cm_enmascarar(text) from public, anon;
+revoke all on function public.cm_tg_proteger_tarea() from public, anon, authenticated;
+revoke all on function public.cm_seguridad() from public, anon;
+grant execute on function public.cm_seguridad() to authenticated;
+
 -- Realtime
 do $$
 begin
