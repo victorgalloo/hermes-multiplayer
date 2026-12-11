@@ -17,7 +17,21 @@ Demo: https://victorgalloo.github.io/hermes-multiplayer/
 - `supabase/schema.sql` — tablas `cm_*`, RLS, funciones, Realtime (idempotente).
 - `supabase/seed.sql` — empresa demo, áreas, 2 clientes ficticios, modelos, notas de ejemplo.
 - `setup.sh` — aplica el esquema, configura Auth, crea usuarios demo y prueba RLS.
-- `index.html`, `app.js`, `styles.css`, `config.js` — sitio estático (supabase-js por CDN).
+- `index.html`, `app.js`, `admin.js`, `styles.css`, `config.js` — sitio estático sin build (supabase-js por CDN).
 - `worker/worker.py` — trabajador (stdlib + boto3).
+- `pruebas/punta_a_punta.py` — prueba real por REST contra el proyecto (solo lee `config.js`, que es público).
+
+## Cómo se corre
+1. `./setup.sh` — aplica esquema y semilla, crea los usuarios de demo, escribe `config.js` y prueba RLS.
+2. `python3 worker/worker.py` — el trabajador (necesita credenciales de AWS con acceso a Bedrock en `us-east-1`).
+3. `python3 pruebas/punta_a_punta.py` — 25 comprobaciones; termina en «TODO PASA» o dice cuál falló.
+
+## Qué quedó probado (10-dic-2026, contra el proyecto real)
+- Una tarea del Colegio: 4 pasos en 13 s; 863 tokens de modelo de frontera (Claude) + 345 de modelo abierto (DeepSeek V3.2), tal como los devolvió Bedrock.
+- Una tarea de la Universidad: mismo orquestador, **otro** modelo de talacha (Qwen3 Next 80B): 730 + 364 tokens.
+- El usuario del Colegio ve 0 notas, 0 tareas y 0 renglones de consumo de la Universidad, ni pidiéndolos por id.
+- Un lector lee, pero `cm_pedir` lo rechaza. Quien se registra sin invitación ve 0 renglones de todo.
+- Nadie escribe directo en `cm_uso` ni `cm_tareas` (HTTP 403). Un cliente no puede leer el costo por modelo ni el margen (permisos por columna, HTTP 403).
+- Realtime con RLS: mientras corría una tarea del Colegio, su usuario recibió 12 eventos (`cm_tareas` y `cm_uso`); el de la Universidad, escuchando al mismo tiempo, recibió 0.
 
 Hecho en el Supabase Builder Day CDMX · Auth + Database (RLS) + Realtime.

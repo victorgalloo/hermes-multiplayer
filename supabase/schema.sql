@@ -1,4 +1,4 @@
--- Constanza Multiplayer · esquema (idempotente). Todo con prefijo cm_ en public.
+-- Hermes Multiplayer · esquema (idempotente). Todo con prefijo cm_ en public.
 create extension if not exists pgcrypto;
 
 -- ───────────── Tablas ─────────────

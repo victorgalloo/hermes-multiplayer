@@ -1,4 +1,4 @@
-// Constanza Multiplayer · secciones de administración. La base vuelve a validar cada acción (funciones security definer).
+// Hermes Multiplayer · secciones de administración. La base vuelve a validar cada acción (funciones security definer).
 window.CM_ADMIN = function (S) {
 'use strict';
 const { $, esc, num, sb } = S;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Constanza Multiplayer · trabajador.
+"""Hermes Multiplayer · trabajador.
 
 Toma tareas de la fila (cm_tareas), Claude orquesta, un modelo abierto hace la talacha y se
 guardan en cm_uso los tokens REALES que devuelve Bedrock en cada llamada.

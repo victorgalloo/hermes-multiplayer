@@ -1,4 +1,4 @@
--- Constanza Multiplayer · semilla (idempotente). TODO es ficticio: el repo es público.
+-- Hermes Multiplayer · semilla (idempotente). TODO es ficticio: el repo es público.
 
 -- Modelos probados con llamadas reales a Bedrock (us-east-1). Precios NULL: los captura el admin en pantalla.
 insert into public.cm_modelos (id, nombre, tipo) values

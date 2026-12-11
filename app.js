@@ -1,4 +1,4 @@
-// Constanza Multiplayer · pantalla única. Todo lo que se ve sale de Supabase; lo que NO se ve, lo decide RLS.
+// Hermes Multiplayer · pantalla única. Todo lo que se ve sale de Supabase; lo que NO se ve, lo decide RLS.
 (() => {
 'use strict';
 const C = window.CM_CONFIG || {};

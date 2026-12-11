@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Constanza Multiplayer · setup idempotente del plano de control en Supabase.
+# Hermes Multiplayer · setup idempotente del plano de control en Supabase.
 # Lee el token de administración de ~/.config/supabase-builderday/pat SIN imprimirlo.
 # Las llaves salen enmascaradas. La llave de servicio JAMÁS va al repo.
 set -euo pipefail
