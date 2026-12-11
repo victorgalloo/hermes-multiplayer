@@ -39,8 +39,8 @@
   }
   function mas(tokens, espera) {
     setTimeout(() => {
-      const t = document.createElementNS(NS, 'text'); t.setAttribute('class', 'mas'); t.setAttribute('x', 304); t.setAttribute('y', 150); t.setAttribute('text-anchor', 'end');
-      t.textContent = '+' + num(tokens) + ' tokens'; capa.appendChild(t); setTimeout(() => t.remove(), 2300);
+      const t = document.createElementNS(NS, 'text'); t.setAttribute('class', 'mas'); t.setAttribute('x', 276); t.setAttribute('y', 196); t.setAttribute('text-anchor', 'end');
+      t.textContent = '+' + num(tokens) + ' tokens'; capa.appendChild(t); setTimeout(() => t.remove(), 2700);
     }, espera);
   }
   const visto = new Map(); let primera = true;

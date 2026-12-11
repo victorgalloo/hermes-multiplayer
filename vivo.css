@@ -14,10 +14,10 @@
 .vivo text.t1 { fill:var(--nieve); font-size:12px; font-weight:500; }
 .vivo text.t2 { fill:var(--plata); font-size:9px; opacity:.8; }
 .vivo .pulso { fill:var(--verde); filter:drop-shadow(0 0 6px rgba(62,207,142,.95)); }
-.vivo .mas { fill:var(--verde); font-family:var(--mono); font-size:11px; animation:vivo-sube 2.2s var(--salida) forwards; }
+.vivo .mas { fill:var(--verde); font-family:var(--mono); font-size:12px; font-weight:500; animation:vivo-sube 2.6s var(--salida) forwards; }
 .vivo-estado { margin:4px 0 0; text-align:center; font-size:14px; color:var(--plata); min-height:21px; font-variant-numeric:tabular-nums; }
 .vivo-estado b { color:var(--verde); font-weight:500; }
 @keyframes vivo-giro { to { transform:rotate(360deg); } }
 @keyframes vivo-late { 50% { transform:scale(1.25); } }
-@keyframes vivo-sube { from { opacity:0; transform:translateY(6px); } 20% { opacity:1; } to { opacity:0; transform:translateY(-26px); } }
+@keyframes vivo-sube { from { opacity:0; transform:translateY(6px); } 20% { opacity:1; } 70% { opacity:1; } to { opacity:0; transform:translateY(-12px); } }
 @media (prefers-reduced-motion: reduce) { .vivo .giro, .vivo .halo, .vivo .mas { animation:none; } .vivo .pulso { display:none; } }
