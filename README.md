@@ -35,3 +35,35 @@ Demo: https://victorgalloo.github.io/hermes-multiplayer/
 - Realtime con RLS: mientras corría una tarea del Colegio, su usuario recibió 12 eventos (`cm_tareas` y `cm_uso`); el de la Universidad, escuchando al mismo tiempo, recibió 0.
 
 Hecho en el Supabase Builder Day CDMX · Auth + Database (RLS) + Realtime.
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+  Persona["Persona en su navegador"]
+  Sitio["Sitio estático en GitHub Pages"]
+  subgraph Supabase["Supabase, el plano de control"]
+    Auth["Auth, usuarios reales"]
+    Base["Postgres con RLS, tablas cm_"]
+    Vivo["Realtime, tablero en vivo"]
+  end
+  Trabajador["Trabajador en servidor, worker.py"]
+  subgraph Bedrock["Amazon Bedrock"]
+    Claude["Claude, el orquestador"]
+    Abierto["Modelo abierto, la talacha"]
+  end
+  Persona --> Sitio
+  Sitio -->|"entra con correo y contraseña"| Auth
+  Sitio -->|"lee con RLS y llama funciones cm_"| Base
+  Base --> Vivo
+  Vivo -->|"cambios de tareas, consumo y notas"| Sitio
+  Trabajador -->|"toma tareas en fila"| Base
+  Trabajador -->|"pide plan y respuesta final"| Claude
+  Trabajador -->|"manda subtareas con notas permitidas"| Abierto
+  Trabajador -->|"guarda tokens medidos en cm_uso"| Base
+  Medidas["PostHog LLM Analytics, opcional"]
+  Trabajador -.->|"solo medidas, sin texto"| Medidas
+```
+
+- [Arquitectura completa](docs/ARQUITECTURA.md): piezas, jerarquía de empresa, áreas y clientes, recorrido de una tarea, modelo de datos, roles y permisos, gobierno de datos, facturación de tokens y qué falta para producción.
+- [Cómo lo hicimos](docs/COMO-LO-HICIMOS.md): quién hizo qué, línea de tiempo con horas reales, qué se probó con números y capturas del avance.
