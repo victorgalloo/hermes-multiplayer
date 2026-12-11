@@ -14,6 +14,7 @@ REGION = "us-east-1"
 MAX_TOKENS = 400
 TOPE_HORA = 150  # la portada deja que la sala pida sin registrarse
 PAUSA = 2
+RESPALDO_STRANDS = 20  # s en fila antes de que este trabajador saque una tarea del motor «strands»
 
 def log(*a):
     linea = datetime.now().strftime("%H:%M:%S ") + " ".join(str(x) for x in a)
@@ -123,10 +124,15 @@ class Trabajador:
         return texto_de(r), int(u.get("inputTokens", 0)), int(u.get("outputTokens", 0))
 
     def tomar(self):
-        fila = self.rest("GET", "/cm_tareas?estado=eq.en_fila&order=creado.asc&limit=1")
-        if not fila:
+        # Las tareas de organizaciones con motor «strands» son del trabajador de Rust (worker-rs). Si una lleva
+        # más de RESPALDO_STRANDS segundos en fila (Rust caído o atorado), la saca este trabajador.
+        fila = self.rest("GET", "/cm_tareas?select=*,cm_orgs(motor)&estado=eq.en_fila&order=creado.asc&limit=20")
+        limite = iso(datetime.now(timezone.utc) - timedelta(seconds=RESPALDO_STRANDS))
+        t = next((x for x in fila or [] if (x.get("cm_orgs") or {}).get("motor") != "strands" or x["creado"][:19] + "Z" <= limite), None)
+        if not t:
             return None
-        t = fila[0]
+        if (t.get("cm_orgs") or {}).get("motor") == "strands":
+            log("respaldo: tarea strands sin atender", t["id"][:8], "→ la saca el motor directo")
         mia = self.rest("PATCH", f"/cm_tareas?id=eq.{t['id']}&estado=eq.en_fila", {"estado": "trabajando"},
                         prefer="return=representation")
         return mia[0] if mia else None  # si otro trabajador la tomó primero, no es mía
