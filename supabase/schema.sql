@@ -433,6 +433,9 @@ begin
   end loop;
 end $$;
 revoke execute on function public.cm_log(uuid,text,jsonb) from authenticated;
+-- El consumo del mes de una organización solo lo leen las funciones internas y el trabajador:
+-- sin esto, un cliente con sesión podía pedir el total de tokens de otra organización.
+revoke execute on function public.cm_consumo_mes(uuid) from authenticated;
 grant execute on function public.cm_resumen_publico() to anon;
 
 -- Analítica de modelos: latencia de cada llamada y si también quedó registrada en PostHog LLM Analytics.
