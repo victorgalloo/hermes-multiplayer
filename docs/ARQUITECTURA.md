@@ -273,7 +273,7 @@ Quien no tiene membresía activa no ve nada: sin política que lo permita, RLS n
 | Su precio final, ya con margen | Sí | El de la suya | El de la suya | El de la suya |
 | Bitácora | La de todas | Solo la de la suya | No | No |
 
-Excepción conocida a la fila de consumo: ver «Una fuga chica conocida» en la sección 10.
+Hubo una excepción a la fila de consumo, ya cerrada: ver «Una fuga chica, encontrada y cerrada el mismo día» en la sección 10.
 
 **Quién puede hacer qué** (cada acción es una función de la base; no hay otra forma de escribir):
 
@@ -442,10 +442,12 @@ clientes reales faltaría, por lo menos:
 
 **Gobierno de datos**
 
-- **Una fuga chica conocida.** La función `cm_consumo_mes` le contesta a cualquier usuario con sesión el total de
-  tokens del mes de cualquier organización, si conoce su identificador. Es solo un número, sin texto, pero un
-  cliente no debería saber cuánto consume otro. Se corrige quitando a los usuarios el permiso de llamarla directo.
-  Comprobado el 10 de diciembre de 2026 a las 20:00 con el usuario de demo del Colegio.
+- **Una fuga chica, encontrada y cerrada el mismo día.** La función `cm_consumo_mes` le contestaba a cualquier
+  usuario con sesión el total de tokens del mes de cualquier organización, si conocía su identificador. Era solo
+  un número, sin texto, pero un cliente no debe saber cuánto consume otro. Se encontró a las 20:00 del 10 de
+  diciembre de 2026 con el usuario de demo del Colegio y se cerró a las 20:06 quitando a los usuarios el permiso
+  de llamarla directo. Comprobado a las 20:08: ese mismo usuario recibe «permission denied» (403) al pedir el
+  consumo de la Universidad y también el propio; las funciones internas y el trabajador la siguen usando.
 - **El total de notas es visible.** `cm_total_notas` le dice a cualquier miembro cuántas notas hay en la empresa,
   para el renglón «N notas visibles de M». Sabe cuántas hay, no qué dicen.
 - **El trabajador usa la llave de servicio**, que se salta RLS. El aislamiento del conocimiento dentro del
