@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono&display=swap">
-<link rel="stylesheet" href="styles.css?v=2036">
+<link rel="stylesheet" href="styles.css?v=2039">
 </head>
 <body>
 <nav class="nav" aria-label="Principal"><div class="nav-in">
@@ -192,6 +192,7 @@
     <article id="baul-art">
       <h2>Baúl de contraseñas</h2>
       <p class="peq">Para que el agente haga tu implementación sin que nadie vea tus contraseñas. Se cifran aquí, en tu navegador, antes de salir. Desde la plataforma nadie las puede leer: ni tú, ni otro usuario, ni el admin de la empresa, ni un modelo. Solo el agente tiene la llave que las abre, y cada uso queda en la bitácora.</p>
+      <p id="baul-demo" class="aviso" hidden>Esta es una cuenta de demo pública: cualquiera puede entrar con ella. Prueba con una contraseña inventada, no con una real.</p>
       <form id="f-baul" autocomplete="off">
         <label>Organización<select id="baul-org"></select></label>
         <label>Servicio<input id="baul-servicio" maxlength="60" placeholder="Ej.: WhatsApp Business, Meta, Google Calendar" required></label>
@@ -199,7 +200,6 @@
         <label>Contraseña<input id="baul-pass" type="password" maxlength="120" autocomplete="new-password" required></label>
         <button type="submit">Guardar en el baúl</button>
       </form>
-      <p id="baul-demo" class="aviso" hidden>Esta es una cuenta de demo pública: cualquiera puede entrar con ella. Prueba con una contraseña inventada, no con una real.</p>
       <p id="msg-baul" class="msg"></p>
       <div id="baul"></div>
     </article>
@@ -219,8 +219,8 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2036"></script>
-<script src="admin.js?v=2036"></script>
-<script src="app.js?v=2036"></script>
+<script src="config.js?v=2039"></script>
+<script src="admin.js?v=2039"></script>
+<script src="app.js?v=2039"></script>
 </body>
 </html>

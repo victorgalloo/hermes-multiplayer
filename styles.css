@@ -142,6 +142,9 @@ table.comp th, table.comp td { text-align:left; white-space:normal; vertical-ali
 .fila .controles { display:grid; grid-template-columns:1fr auto; gap:8px; margin-top:8px; align-items:center; }
 .bit { font-size:12px; border-bottom:1px solid var(--carbon); padding:8px 0; color:var(--humo); word-break:break-word; }
 .bit b { color:var(--nieve); }
+#bitacora { max-height:560px; overflow-y:auto; }
+#csv { margin-top:16px; }
+.fila .cab b, .org .cab b { font-size:14px; color:var(--nieve); }
 
 footer { color:var(--humo); font-size:14px; padding:64px 24px 48px; text-align:center; }
 footer p { margin:8px 0; }
