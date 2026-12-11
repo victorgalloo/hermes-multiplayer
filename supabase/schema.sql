@@ -592,13 +592,14 @@ begin
 end $$;
 
 -- Actividad pública de la sala (portada sin sesión): solo tipo de equipo, estado, tokens y hace cuánto.
--- Sin nombres de organización, sin preguntas y sin respuestas.
+-- Sin nombres de organización, sin preguntas y sin respuestas. `k` es una clave opaca para que el mapa en vivo
+-- distinga una tarea nueva de una ya vista; no es el id de la tarea.
 create or replace function public.cm_actividad_publica() returns json
 language sql stable security definer set search_path = public as $$
-  select coalesce(json_agg(json_build_object('tipo', x.tipo, 'estado', x.estado, 'hace_s', x.hace_s,
+  select coalesce(json_agg(json_build_object('k', x.k, 'tipo', x.tipo, 'estado', x.estado, 'hace_s', x.hace_s,
     'tokens', x.tokens, 'modelos', x.modelos) order by x.creado desc), '[]'::json)
   from (
-    select t.creado, o.tipo, t.estado, greatest(extract(epoch from (now() - t.creado))::int, 0) as hace_s,
+    select t.creado, left(md5(t.id::text), 10) as k, o.tipo, t.estado, greatest(extract(epoch from (now() - t.creado))::int, 0) as hace_s,
       (select coalesce(sum(u.tokens_entrada + u.tokens_salida), 0) from cm_uso u where u.tarea_id = t.id) as tokens,
       (select count(distinct u.modelo) from cm_uso u where u.tarea_id = t.id) as modelos
     from cm_tareas t join cm_orgs o on o.id = t.org_id
