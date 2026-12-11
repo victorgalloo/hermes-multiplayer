@@ -46,6 +46,8 @@ flowchart LR
   Trabajador -->|"pide plan y respuesta final"| Claude
   Trabajador -->|"manda subtareas con notas permitidas"| Abierto
   Trabajador -->|"guarda tokens medidos en cm_uso"| Base
+  Medidas["PostHog LLM Analytics, opcional"]
+  Trabajador -.->|"solo medidas, sin texto"| Medidas
 ```
 
 | Pieza | Qué hace | Dónde está en el repo |
@@ -55,6 +57,7 @@ flowchart LR
 | **Postgres con RLS** | Guarda todo (tablas `cm_*`) y **decide renglón por renglón qué puede ver cada quien**. Esa es la parte de gobierno de datos. | `supabase/schema.sql` |
 | **Realtime** | Avisa al navegador cuando cambia una tarea, se registra consumo o llega una nota nueva, para que la pantalla se mueva sola. | Final de `supabase/schema.sql`: publicación `supabase_realtime` con `cm_tareas`, `cm_uso` y `cm_conocimiento` |
 | **Trabajador** | Programa que corre en un servidor nuestro. Toma las tareas en fila, llama a los modelos y anota los tokens. Es el único que usa la llave de servicio, que nunca está en el repo. | `worker/worker.py` |
+| **PostHog LLM Analytics** (opcional) | Recibe una copia de las medidas de cada llamada: modelo, tokens, latencia y organización. El texto de la pregunta, las notas y la respuesta no salen de Supabase. | `worker/worker.py`, función `a_posthog` |
 | **Modelos por Bedrock** | Claude (modelo de frontera) planea y redacta la respuesta final; un modelo abierto hace las subtareas. | Catálogo en la tabla `cm_modelos`, cargado por `supabase/seed.sql` |
 
 Por qué así: la llave que vive en el navegador es pública a propósito y **solo puede hacer lo que RLS permita**.
@@ -174,8 +177,10 @@ Lo que hace el trabajador con cada tarea (`worker/worker.py`):
 5. **El modelo abierto de esa organización resuelve cada subtarea**, con el contenido de las notas y la orden de no
    inventar: si el dato no está, contesta «No está en las notas».
 6. **Claude redacta la respuesta final** con los resultados.
-7. **Después de cada llamada** guarda un renglón en `cm_uso` con los tokens que reportó Bedrock y actualiza el
-   `plan` de la tarea, para que cada paso se vea en pantalla en cuanto termina.
+7. **Después de cada llamada** guarda un renglón en `cm_uso` con los tokens que reportó Bedrock y cuánto tardó, y
+   actualiza el `plan` de la tarea, para que cada paso se vea en pantalla en cuanto termina. Si hay llave de
+   PostHog configurada, manda además las medidas de esa llamada (sin texto) y anota en el renglón si PostHog la
+   aceptó.
 8. **Cierra** la tarea como `lista` y deja en la bitácora el total de tokens, los dos modelos y el número de pasos.
 
 Cada llamada va por la API `converse` de Bedrock en la región `us-east-1`, con un máximo de 400 tokens de
@@ -186,7 +191,8 @@ minutos en `trabajando` (se quedaron colgadas en un reinicio).
 En la pantalla (`app.js`): la lista de tareas se suscribe a los cambios de `cm_tareas` y `cm_uso` por Realtime, y
 la sección de conocimiento a los de `cm_conocimiento`: una nota nueva aparece sola, con la etiqueta «Llegó en vivo».
 Como red de seguridad, si Realtime no conecta o hay tareas en curso, también consulta cada 4 segundos. Cada paso
-muestra qué modelo lo hizo, sus tokens de entrada y de salida, y un «Ver qué hizo».
+muestra qué modelo lo hizo, sus tokens de entrada y de salida, y un «Ver qué hizo». La sección «Analítica de
+modelos» suma, por modelo, llamadas, tokens y latencia media de lo que tu rol puede leer.
 
 ## 5. Modelo de datos
 
@@ -225,8 +231,11 @@ flowchart TD
 | `cm_modelos` | Catálogo de modelos | `id` (el de Bedrock), `tipo` (`frontera`, `abierto`), `precio_entrada_usd_1m`, `precio_salida_usd_1m` |
 | `cm_conocimiento` | Notas de la base de conocimiento | `org_id`, `alcance` (`empresa`, `org`), `titulo`, `contenido` |
 | `cm_tareas` | Cada cosa que se le pide a Hermes | `org_id`, `pregunta`, `estado`, `plan` (los pasos), `respuesta`, `motivo` |
-| `cm_uso` | Un renglón por llamada a un modelo | `tarea_id`, `org_id`, `modelo`, `papel` (`orquestador`, `talacha`), `tokens_entrada`, `tokens_salida` |
+| `cm_uso` | Un renglón por llamada a un modelo | `tarea_id`, `org_id`, `modelo`, `papel` (`orquestador`, `talacha`), `tokens_entrada`, `tokens_salida`, `ms` (cuánto tardó), `en_posthog` |
 | `cm_bitacora` | Auditoría: quién hizo qué | `org_id`, `actor`, `accion`, `detalle` |
+
+Dos detalles: `cm_uso.modelo` guarda el identificador del modelo como texto y `cm_bitacora.org_id` no tiene llave
+foránea; esas dos relaciones son por valor, la base no las obliga.
 
 ## 6. Roles y permisos
 
@@ -252,6 +261,8 @@ Quien no tiene membresía activa no ve nada: sin política que lo permita, RLS n
 | Notas de toda la empresa | Sí | Sí | Sí | Sí |
 | Notas propias de una organización | Las de todas | Solo las de la suya | Solo las de la suya | Solo las de la suya |
 | Tareas y consumo | Los de todas | Solo los de la suya | Solo los de la suya | Solo los de la suya |
+| Analítica de modelos | La de todas | Solo la de la suya | Solo la de la suya | Solo la de la suya |
+| Su precio final, ya con margen | Sí | El de la suya | El de la suya | El de la suya |
 | Bitácora | La de todas | Solo la de la suya | No | No |
 
 **Quién puede hacer qué** (cada acción es una función de la base; no hay otra forma de escribir):
@@ -272,8 +283,11 @@ Quien no tiene membresía activa no ve nada: sin política que lo permita, RLS n
 Candados extra que están en esas funciones: nadie puede cambiar su propio rol ni desactivarse a sí mismo; un
 `admin_org` no puede tocar a un `admin_empresa`; el orquestador tiene que ser un modelo de tipo `frontera`.
 
+Un usuario desactivado pierde todo al instante: las funciones de apoyo solo cuentan membresías activas.
+
 Usuarios de la demo (fuente: `setup.sh`): un `admin_empresa` en la empresa, un `miembro` en Ventas, un `admin_org`
-en el Colegio, un `miembro` en la Universidad y un `lector` en la Universidad.
+en el Colegio, un `miembro` en la Universidad y un `lector` en la Universidad. El lector no tiene botón en
+pantalla; sirve para probar que un lector no puede pedir tareas.
 
 ## 7. Gobierno de datos
 
@@ -328,13 +342,20 @@ Cómo está hecho (todo en `supabase/schema.sql`):
    `cm_uso`, `cm_conocimiento`) usan las mismas políticas: Supabase Realtime revisa la política de lectura por cada
    persona suscrita, así que una nota nueva solo le aparece a quien podría leerla. La pantalla lo dice tal cual:
    avisa cuántas notas existen en la empresa que no son para tu rol.
-10. **Lo público son solo conteos.** `cm_resumen_publico` es lo único que puede llamar alguien sin sesión y
+10. **Qué sale de Supabase.** Solo dos cosas: las preguntas y las notas permitidas van a los modelos en Bedrock
+    para poder contestar, y las medidas de cada llamada van a PostHog si está configurado. A PostHog llegan el
+    modelo, los tokens, la latencia, el papel y el identificador y nombre de la organización; nunca el texto. La
+    analítica que se ve en pantalla no viene de PostHog: sale de `cm_uso` por la función `cm_analitica_modelos`,
+    que respeta la misma política de lectura.
+11. **Lo público son solo conteos.** `cm_resumen_publico` es lo único que puede llamar alguien sin sesión y
    regresa números (organizaciones, clientes, usuarios, notas, tareas, tokens por tipo de modelo): ningún nombre
    ni texto.
 
-**Prueba automática.** `setup.sh` termina entrando como el usuario del Colegio y como el administrador, cuenta las
-notas que ve cada uno y falla si los dos conteos son iguales o si el Colegio alcanza a ver la nota de la
-Universidad. Los números de esa prueba están en [COMO-LO-HICIMOS.md](COMO-LO-HICIMOS.md).
+**Pruebas.** `setup.sh` termina entrando como el usuario del Colegio y como el administrador, cuenta las notas
+que ve cada uno y falla si los dos conteos son iguales o si el Colegio alcanza a ver la nota de la Universidad.
+`pruebas/punta_a_punta.py` va más lejos: pide tareas reales y luego intenta, con la sesión de un cliente, leer lo
+de otro, escribir directo y leer costos; termina en «TODO PASA» o dice cuál comprobación falló. Los números de
+esas pruebas están en [COMO-LO-HICIMOS.md](COMO-LO-HICIMOS.md).
 
 ## 8. Facturación de tokens
 
@@ -377,45 +398,63 @@ Reglas:
 |---|---|---|
 | Tablas, RLS, funciones, disparador de registro y Realtime | Existe | `supabase/schema.sql` |
 | Datos ficticios de la demo | Existe | `supabase/seed.sql` |
-| Instalación y prueba de gobierno de datos | Existe | `setup.sh` |
-| Pantalla: tareas en vivo, conocimiento y administración | Existe | `index.html`, `app.js`, `admin.js`, `styles.css`, `config.js` |
-| Trabajador que llama a los modelos, mide tokens y aplica el tope de 40 tareas por hora | Existe | `worker/worker.py` |
+| Instalación, usuarios de demo y prueba de aislamiento | Existe | `setup.sh` |
+| Pantalla: tareas en vivo, conocimiento en vivo, analítica de modelos y administración | Existe | `index.html`, `app.js`, `admin.js`, `styles.css`, `config.js` |
+| Trabajador: llama a los modelos, mide tokens y latencia, aplica el tope de 40 tareas por hora | Existe | `worker/worker.py` |
+| Registro de medidas en PostHog LLM Analytics | Existe, opcional: sin llave configurada no manda nada | `worker/worker.py`, función `a_posthog` |
+| Prueba de punta a punta por la API | Existe | `pruebas/punta_a_punta.py` |
+| Cómo se deja corriendo el trabajador en el servidor | **No está en el repo**: se arranca a mano | sin dato |
+| Todo lo de la sección 10 | **Planeado** | sin dato |
 
-Esta tabla se actualiza cuando el código cambia. Si una pieza dice «planeado», lo que se describe de ella en las
-secciones anteriores viene del diseño, no de código que se pueda leer aquí.
+Del diseño original no quedó ninguna pieza sin código. Lo «planeado» es lo que falta para producción.
 
 ## 10. Qué falta para producción
 
 Dicho sin adornos: esto es una demo hecha en un Builder Day. Funciona de punta a punta, pero para ponerla frente a
 clientes reales faltaría, por lo menos:
 
-**Lo que hoy es de demo**
+**Identidad y acceso**
 
 - **Usuarios de demo con contraseña pública.** Los botones «Entra como» usan cuentas cuya contraseña está en
   `config.js` a propósito. En producción no existen.
-- **Registro sin confirmar correo.** `setup.sh` apaga la confirmación para que los invitados entren directo. En
-  producción se confirma el correo, y una invitación debería mandarse por correo y vencer.
+- **Registro sin confirmar correo.** `setup.sh` apaga la confirmación para que los invitados entren directo. Con
+  eso, quien se registre con un correo invitado se queda con la invitación aunque el correo no sea suyo. En
+  producción: confirmación obligatoria y, de preferencia, entrada con la cuenta corporativa y doble factor.
+- **Las invitaciones no vencen** ni hay función para cancelarlas.
+
+**Gobierno de datos**
+
+- **El trabajador usa la llave de servicio**, que se salta RLS. El aislamiento del conocimiento dentro del
+  trabajador depende de su propio código, no de la base. En producción convendría que leyera con la identidad de
+  quien pidió la tarea, o por una función que aplique las mismas reglas.
+- **A PostHog sale el nombre de la organización** junto con las medidas. Con clientes reales habría que mandar solo
+  un identificador y firmar con ese proveedor el tratamiento de datos.
+- **Bitácora.** Los usuarios no pueden alterarla, pero quien tenga la llave de servicio sí. Para auditoría formal:
+  bitácora de solo agregar, con respaldo fuera de la base.
+- **Pruebas automáticas en cada cambio.** Hoy la comprobación es `setup.sh` y `pruebas/punta_a_punta.py`, corridas
+  a mano. Falta que corran solas con cada cambio y una revisión de seguridad externa.
+- **Más de una empresa.** El modelo de datos permite varias empresas raíz, pero solo se ha probado con una, y el
+  resumen público cuenta todo junto.
 - **Proyecto de Supabase compartido.** Las tablas viven en un proyecto que ya existía, por eso el prefijo `cm_`.
   En producción va en un proyecto propio, con respaldos y un ambiente de pruebas aparte.
-- **Datos ficticios.** Empresa, clientes y notas son de ejemplo.
-- **Precios vacíos.** Sin precios capturados no hay costo ni cobro. Faltaría cargar la lista de precios vigente de
-  cada modelo y guardar el precio que aplicaba en cada fecha, para que un cambio de precio no altere meses cerrados.
 
-**Lo que seguiría**
+**Facturación**
 
-- **Un solo trabajador.** Hay una fila y un programa que la atiende. Para más carga: varios trabajadores,
-  reintentos, y un tablero que avise si el trabajador se cae.
-- **El trabajador usa la llave de servicio**, que se salta RLS. Él mismo tiene que escoger bien las notas de cada
-  organización. En producción convendría que también pasara por funciones acotadas, y con pruebas automáticas de
-  ese filtro.
-- **Búsqueda de conocimiento sencilla.** Las notas se escogen por coincidencia de palabras. Lo que sigue es
-  búsqueda por significado (vectores) dentro de la misma base.
-- **Tope de presupuesto aproximado.** El tope se revisa al pedir; una tarea que ya entró puede pasarse un poco.
-  Faltan alertas antes de llegar al tope y un corte duro por tarea.
-- **Facturación.** Hoy es una vista del mes en curso con descarga. Faltan cierres mensuales que ya no cambien,
+- **Precios vacíos.** Sin precios capturados no hay costo ni cobro.
+- **El precio se aplica al consultar, no al momento de la llamada.** Si mañana cambia el precio de un modelo,
+  cambia el costo de lo ya consumido. Falta guardar el precio vigente en cada renglón de `cm_uso`.
+- **Solo se guardan tokens de entrada y de salida.** Si un modelo reporta otros conceptos, no se registran.
+- **Tope aproximado.** El presupuesto se revisa al pedir y al tomar la tarea; una tarea que ya entró, o varias
+  pedidas al mismo tiempo, pueden pasarlo por poco. Faltan alertas antes de llegar al tope.
+- **Sin cierre de mes.** Hoy es una vista del mes en curso con descarga en CSV. Faltan cierres que ya no cambien,
   moneda, impuestos y conexión con el sistema de cobro.
-- **Bitácora.** Los usuarios no pueden alterarla, pero un administrador de la base sí. Para auditoría formal:
-  bitácora solo de agregar, con respaldo fuera de la base.
-- **Más de una empresa.** El modelo de datos ya permite varias empresas raíz, pero solo se ha probado con una.
-- **Sesiones y accesos.** Faltan doble factor, entrada con la cuenta corporativa y baja automática de usuarios.
-- **Pruebas automáticas** de las políticas RLS en cada cambio, y revisión de seguridad externa.
+
+**Operación**
+
+- **Un solo trabajador**, sin reintentos y sin aviso si se cae.
+- **Búsqueda de conocimiento sencilla.** Las notas son textos cortos y se escogen por coincidencia de palabras. Lo
+  que sigue es carga de documentos y búsqueda por significado dentro de la misma base.
+
+---
+
+Volver al [README](../README.md) · Cómo se construyó: [COMO-LO-HICIMOS.md](COMO-LO-HICIMOS.md)
