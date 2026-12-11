@@ -41,7 +41,7 @@ flowchart LR
   Sitio -->|"entra con correo y contraseña"| Auth
   Sitio -->|"lee con RLS y llama funciones cm_"| Base
   Base --> Vivo
-  Vivo -->|"cambios de cm_tareas y cm_uso"| Sitio
+  Vivo -->|"cambios de tareas, consumo y notas"| Sitio
   Trabajador -->|"toma tareas en fila"| Base
   Trabajador -->|"pide plan y respuesta final"| Claude
   Trabajador -->|"manda subtareas con notas permitidas"| Abierto
@@ -53,7 +53,7 @@ flowchart LR
 | **Sitio estático** | La única pantalla. No tiene servidor propio: son archivos que GitHub Pages entrega tal cual. Habla directo con Supabase usando la llave pública. | `index.html`, `app.js`, `admin.js`, `styles.css`, `config.js` |
 | **Supabase Auth** | Usuarios reales con correo y contraseña. Cada petición lleva la identidad de quien la hace. | Configurado por `setup.sh` |
 | **Postgres con RLS** | Guarda todo (tablas `cm_*`) y **decide renglón por renglón qué puede ver cada quien**. Esa es la parte de gobierno de datos. | `supabase/schema.sql` |
-| **Realtime** | Avisa al navegador cuando cambia una tarea o se registra consumo, para que la pantalla se mueva sola. | Final de `supabase/schema.sql` (publicación `supabase_realtime` con `cm_tareas` y `cm_uso`) |
+| **Realtime** | Avisa al navegador cuando cambia una tarea, se registra consumo o llega una nota nueva, para que la pantalla se mueva sola. | Final de `supabase/schema.sql`: publicación `supabase_realtime` con `cm_tareas`, `cm_uso` y `cm_conocimiento` |
 | **Trabajador** | Programa que corre en un servidor nuestro. Toma las tareas en fila, llama a los modelos y anota los tokens. Es el único que usa la llave de servicio, que nunca está en el repo. | `worker/worker.py` |
 | **Modelos por Bedrock** | Claude (modelo de frontera) planea y redacta la respuesta final; un modelo abierto hace las subtareas. | Catálogo en la tabla `cm_modelos`, cargado por `supabase/seed.sql` |
 
@@ -183,7 +183,8 @@ respuesta. Si algo truena, la tarea queda `rechazada` con un motivo legible y el
 registro del trabajador, no en pantalla. Al arrancar, el trabajador rechaza las tareas que llevaban más de 5
 minutos en `trabajando` (se quedaron colgadas en un reinicio).
 
-En la pantalla (`app.js`): la lista de tareas se suscribe a los cambios de `cm_tareas` y `cm_uso` por Realtime.
+En la pantalla (`app.js`): la lista de tareas se suscribe a los cambios de `cm_tareas` y `cm_uso` por Realtime, y
+la sección de conocimiento a los de `cm_conocimiento`: una nota nueva aparece sola, con la etiqueta «Llegó en vivo».
 Como red de seguridad, si Realtime no conecta o hay tareas en curso, también consulta cada 4 segundos. Cada paso
 muestra qué modelo lo hizo, sus tokens de entrada y de salida, y un «Ver qué hizo».
 
@@ -323,7 +324,11 @@ Cómo está hecho (todo en `supabase/schema.sql`):
    solo la leen los administradores de cada organización.
 8. **El trabajador es la excepción vigilada.** Usa la llave de servicio, que se salta RLS, y por eso vive solo en
    el servidor y nunca en el repo ni en el navegador. Él mismo acota qué notas pide (paso 3 de la sección 4).
-9. **Lo público son solo conteos.** `cm_resumen_publico` es lo único que puede llamar alguien sin sesión y
+9. **Lo que llega en vivo también pasa por RLS.** Las tres tablas que se transmiten por Realtime (`cm_tareas`,
+   `cm_uso`, `cm_conocimiento`) usan las mismas políticas: Supabase Realtime revisa la política de lectura por cada
+   persona suscrita, así que una nota nueva solo le aparece a quien podría leerla. La pantalla lo dice tal cual:
+   avisa cuántas notas existen en la empresa que no son para tu rol.
+10. **Lo público son solo conteos.** `cm_resumen_publico` es lo único que puede llamar alguien sin sesión y
    regresa números (organizaciones, clientes, usuarios, notas, tareas, tokens por tipo de modelo): ningún nombre
    ni texto.
 
