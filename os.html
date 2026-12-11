@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermes Multiplayer OS · un agente para toda la empresa</title>
+<meta name="description" content="Hermes Multiplayer: gerencias de agentes con un solo contexto compartido, respaldado por Supabase. Escritorio interactivo.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font-family:'IBM Plex Sans',system-ui,sans-serif;color:#4d4f46;background:#eeefe9;font-size:15px;line-height:1.5;
+background-image:radial-gradient(#bfc1b7 1px,transparent 1px);background-size:22px 22px}
+#bar{position:fixed;top:0;left:0;right:0;height:34px;background:#fdfdf8;border-bottom:1px solid #bfc1b7;display:flex;align-items:center;gap:4px;padding:0 10px;z-index:9999;font-weight:600;font-size:14px}
+#bar b{color:#23251d;margin-right:10px}
+#bar button{font:inherit;background:none;border:0;color:#4d4f46;padding:4px 8px;border-radius:4px;cursor:pointer}
+#bar button:hover{background:#e5e7e0;color:#F54E00}
+#bar .r{margin-left:auto;font-weight:500;font-size:13px;color:#65675e}
+#desk{position:absolute;top:34px;left:0;right:0;bottom:0}
+.ico{position:absolute;width:96px;text-align:center;cursor:pointer;padding:6px 2px;border-radius:6px;border:1px solid transparent;font-size:13px;font-weight:600;color:#23251d;user-select:none}
+.ico:hover{background:#fdfdf8;border-color:#bfc1b7;color:#F54E00}
+.ico span{display:block;font-size:34px;line-height:1.25}
+.win{position:absolute;background:#fdfdf8;border:1px solid #bfc1b7;border-radius:6px;box-shadow:0 25px 50px -12px rgba(0,0,0,.25);display:none;flex-direction:column;min-width:280px;max-width:96vw;max-height:calc(100vh - 50px)}
+.win.on{display:flex}
+.tb{background:#e5e7e0;border-bottom:1px solid #bfc1b7;border-radius:6px 6px 0 0;padding:6px 10px;display:flex;align-items:center;font-weight:700;font-size:14px;color:#23251d;cursor:grab;user-select:none;touch-action:none}
+.tb:active{cursor:grabbing}
+.tb i{margin-left:auto;font-style:normal;width:22px;height:22px;border-radius:4px;display:grid;place-items:center;cursor:pointer}
+.tb i:hover{background:#fdfdf8;color:#F54E00}
+.bd{padding:14px 16px;overflow:auto}
+h1{font-size:28px;font-weight:700;letter-spacing:-.75px;line-height:1.2;color:#23251d;margin:0 0 8px}
+h2{font-size:13px;text-transform:uppercase;font-weight:700;color:#65675e;margin:14px 0 6px}
+p{margin:0 0 8px}
+ul{margin:0;padding-left:18px}
+.btn{display:inline-block;background:#1e1f23;color:#fff;border-radius:6px;padding:8px 12px;font-weight:600;font-size:14px;text-decoration:none;border:0;cursor:pointer;font-family:inherit;margin:6px 6px 0 0}
+.btn:hover{opacity:.7;color:#F7A501}
+.btn.s{background:#e5e7e0;color:#4d4f46}
+.btn.s:hover{background:#f4f4f4;color:#F54E00;opacity:1}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{font:inherit;font-weight:600;font-size:13px;background:#e5e7e0;border:1px solid #bfc1b7;border-radius:4px;padding:4px 10px;cursor:pointer;color:#4d4f46}
+.tabs button:hover{color:#F54E00}
+.tabs button.a{background:#1e1f23;color:#fff;border-color:#1e1f23}
+.row{display:flex;gap:8px;align-items:flex-start;border:1px solid #bfc1b7;border-radius:4px;padding:8px 10px;margin-bottom:6px;background:#fff}
+.row:hover b{color:#F54E00}
+.pill{display:inline-block;border:1px solid #bfc1b7;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;margin:2px 2px 0 0;background:#eeefe9}
+iframe{border:0;width:100%;height:60vh;display:block}
+svg text{font-family:inherit;font-size:12px;font-weight:600;fill:#23251d}
+.flow rect{fill:#fdfdf8;stroke:#bfc1b7}
+.flow g{cursor:pointer}.flow g:hover rect{stroke:#F54E00}.flow g:hover text{fill:#F54E00}
+@media(max-width:700px){.ico{width:76px;font-size:12px}.ico span{font-size:28px}}
+</style>
+</head>
+<body>
+<div id="bar"><b>🦔 Hermes Multiplayer</b>
+<button data-o="inicio">Inicio</button><button data-o="gerencias">Gerencias</button><button data-o="flujo">Cómo fluye</button><button data-o="seguridad">Seguridad</button><button data-o="demo">Demo en vivo</button>
+<span class="r" id="clk"></span></div>
+<div id="desk"></div>
+<script>
+const G={
+Comercial:{e:'💼',q:'Prospecta, da seguimiento y prepara cada llamada.',s:['Prospección','Seguimiento','Pre-llamada','Propuestas'],d:'Lee conversaciones y pipeline; no ve cobranza.'},
+Administración:{e:'🧾',q:'Contratos, cobranza y control del gasto en modelos.',s:['Contratos','Cobranza','Presupuesto de tokens'],d:'Lee consumo y accesos; no ve conversaciones de clientes.'},
+Implementación:{e:'🛠️',q:'Da de alta al cliente y deja su cuenta configurada.',s:['Alta de cliente','Configuración','Capacitación'],d:'Lee la ficha del cliente; escribe solo en su cuenta.'},
+Operación:{e:'⚙️',q:'Atiende el día a día: conversaciones, citas y errores.',s:['Conversaciones','Citas','Monitoreo de errores'],d:'Datos personales ocultos antes de llegar a un modelo.'},
+Diseño:{e:'🎨',q:'Mismo contexto compartido, con sus skills propias.',s:['Propuestas y presentaciones','Redes y anuncios','Video','Páginas web'],d:'Lee tono y cifras aprobadas; no ve datos de clientes.'}};
+const W={
+inicio:{t:'👋 Bienvenida.md',w:460,x:150,y:30,h:`<h1>Un solo agente para toda la empresa</h1>
+<p>En lugar de licencias de IA sueltas, todo pasa por una puerta: <b>Supabase</b>. Permisos, registro y conocimiento que se queda en la empresa.</p>
+<p><b>Lo valioso:</b> cada tarea resuelta deja una <b>skill</b>. La siguiente vez no improvisa.</p>
+<p style="font-size:13px;color:#65675e">Arrastra las ventanas. Abre los iconos del escritorio. <i>One agent, every team, backed by Supabase.</i></p>
+<button class="btn" data-o="gerencias">Ver gerencias</button><button class="btn s" data-o="demo">Abrir demo en vivo</button>`},
+gerencias:{t:'🏢 Gerencias de agentes',w:520,x:330,y:90,h:`<div class="tabs" id="gt"></div><div id="gb"></div>`},
+flujo:{t:'🔀 Cómo fluye una tarea',w:560,x:210,y:150,h:`<p>Toca cada paso.</p>
+<svg class="flow" viewBox="0 0 520 70" width="100%">${['Persona','Gerencia','Supabase','Modelo','Skill nueva'].map((n,i)=>`<g data-f="${i}"><rect x="${i*104+4}" y="14" width="92" height="40" rx="5"/><text x="${i*104+50}" y="39" text-anchor="middle">${n}</text></g>`).join('')}</svg>
+<div class="row" id="ft"><span>👆</span><div>Elige un paso para ver qué pasa ahí.</div></div>`},
+seguridad:{t:'🔒 Seguridad y gobierno de datos',w:440,x:560,y:40,h:`<h1>17 de 17 ataques bloqueados</h1>
+<p>Prueba pública que ataca el proyecto real: sin sesión y como un cliente queriendo leer a otro.</p>
+<div class="row"><span>🙈</span><div><b>Datos personales ocultos</b><br>Correos, teléfonos, CURP y tarjetas se reemplazan antes de entrar a la fila.</div></div>
+<div class="row"><span>🚪</span><div><b>Una sola puerta</b><br>Cada organización ve solo lo suyo; todo queda en bitácora.</div></div>
+<a class="btn" target="_blank" href="https://github.com/victorgalloo/hermes-multiplayer/blob/main/pruebas/seguridad.py">Ver la prueba en GitHub</a>`},
+subtenants:{t:'🌱 De SuperLeads a cada cliente',w:420,x:90,y:260,h:`<p>Primero SuperLeads lo vive por dentro. Después cada cliente recibe la misma estructura como su propio espacio.</p>
+<div class="row"><span>📋</span><div><b>Hereda la plantilla</b><br>Gerencias, subagentes y reglas de datos ya probadas.</div></div>
+<div class="row"><span>🧠</span><div><b>Hereda las skills, no los datos</b><br>Los procedimientos viajan; la información de cada quien no.</div></div>`},
+tableros:{t:'📊 Tableros',w:400,x:620,y:300,h:`<p>Cinco vistas en vivo desde Supabase:</p>${['Decisiones','Operación','Administración','Devs','Ciberseguridad'].map(x=>`<span class="pill">${x}</span>`).join('')}<br><button class="btn" data-o="demo">Verlos en la demo</button>`},
+demo:{t:'🚀 Demo en vivo · Hermes Multiplayer',w:820,x:120,y:20,h:`<iframe data-src="https://victorgalloo.github.io/hermes-multiplayer/"></iframe>`,p:1}};
+const I=[['inicio','👋','Bienvenida'],['gerencias','🏢','Gerencias'],['flujo','🔀','Cómo fluye'],['seguridad','🔒','Seguridad'],['subtenants','🌱','Subtenants'],['tableros','📊','Tableros'],['demo','🚀','Demo en vivo']];
+const F=['Alguien del equipo pide algo desde su chat o el tablero.','La gerencia correcta lo toma con sus subagentes y sus permisos.','La base oculta datos personales, revisa presupuesto y lo registra.','El modelo responde solo con lo permitido; la llamada se mide.','Si fue algo nuevo, queda escrito como skill para todo el equipo.'];
+const desk=document.getElementById('desk');let z=10;
+I.forEach(([k,e,n],i)=>{const d=document.createElement('div');d.className='ico';d.style.cssText=`left:14px;top:${12+i*84}px`;d.innerHTML=`<span>${e}</span>${n}`;d.dataset.o=k;desk.appendChild(d)});
+for(const k in W){const w=W[k],d=document.createElement('div');d.className='win';d.id='w-'+k;
+const mob=innerWidth<700;d.style.cssText=`width:${w.w}px;left:${mob?8:w.x}px;top:${mob?8:w.y}px`;
+d.innerHTML=`<div class="tb">${w.t}<i>✕</i></div><div class="bd"${w.p?' style="padding:0"':''}>${w.h}</div>`;desk.appendChild(d);
+d.addEventListener('pointerdown',()=>d.style.zIndex=++z);
+d.querySelector('i').onclick=()=>d.classList.remove('on');
+const tb=d.querySelector('.tb');tb.addEventListener('pointerdown',e=>{if(e.target.tagName=='I')return;const ox=e.clientX-d.offsetLeft,oy=e.clientY-d.offsetTop;tb.setPointerCapture(e.pointerId);
+const mv=ev=>{d.style.left=Math.max(-d.offsetWidth+80,Math.min(innerWidth-80,ev.clientX-ox))+'px';d.style.top=Math.max(0,Math.min(innerHeight-90,ev.clientY-oy))+'px'};
+tb.addEventListener('pointermove',mv);tb.addEventListener('pointerup',()=>tb.removeEventListener('pointermove',mv),{once:true})})}
+function open(k){const d=document.getElementById('w-'+k);if(!d)return;d.classList.add('on');d.style.zIndex=++z;const f=d.querySelector('iframe');if(f&&!f.src)f.src=f.dataset.src}
+document.addEventListener('click',e=>{const o=e.target.closest('[data-o]');if(o)open(o.dataset.o);
+const f=e.target.closest('[data-f]');if(f)document.getElementById('ft').innerHTML=`<span>${+f.dataset.f+1}</span><div><b>${f.querySelector('text').textContent}</b><br>${F[f.dataset.f]}</div>`});
+const gt=document.getElementById('gt'),gb=document.getElementById('gb');
+function ger(n){const g=G[n];[...gt.children].forEach(b=>b.classList.toggle('a',b.textContent.includes(n)));
+gb.innerHTML=`<p><b>${g.e} ${n}.</b> ${g.q}</p><h2>Subagentes</h2>${g.s.map(s=>`<span class="pill">${s}</span>`).join('')}<h2>Gobierno de datos</h2><div class="row"><span>🛡️</span><div>${g.d}</div></div><p style="font-size:13px;color:#65675e">Todas leen el mismo contexto compartido de la empresa.</p>`}
+Object.keys(G).forEach(n=>{const b=document.createElement('button');b.textContent=G[n].e+' '+n;b.onclick=()=>ger(n);gt.appendChild(b)});ger('Comercial');
+setInterval((f=>(f(),f))(()=>document.getElementById('clk').textContent=new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})),30000);
+open('inicio');if(innerWidth>=700)open('gerencias');
+</script>
+</body>
+</html>
