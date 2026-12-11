@@ -1,5 +1,9 @@
 # Hermes Multiplayer · backed by Supabase
 
+[![Así crece la base de conocimiento de una empresa](media/conocimiento-crece.gif)](https://victorgalloo.github.io/hermes-multiplayer/os.html)
+
+*Así crece el conocimiento: los primeros 5 segundos son la demo de hoy; el resto es una proyección ilustrativa. Toca el video para abrir el [escritorio interactivo](https://victorgalloo.github.io/hermes-multiplayer/os.html).*
+
 **Un agente, muchos equipos: usuarios, permisos, conocimiento compartido y tokens medidos por cliente.**
 
 *One agent, many teams: users, permissions, shared knowledge and per-tenant token metering — built on Supabase.*
