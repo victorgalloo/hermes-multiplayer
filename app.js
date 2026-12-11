@@ -155,13 +155,14 @@ function pintarAnalitica(filas) {
 }
 // ── Seguridad: conteos reales de lo que la base ocultó, frenó y registró (solo de lo que este rol puede ver) ──
 function pintarSeguridad(d) {
-  const T = { correo: 'correos', telefono: 'teléfonos', curp: 'CURP', tarjeta: 'tarjetas' };
-  const tipos = Object.entries(d.por_tipo || {}).map(([k, n]) => `${num(n)} ${T[k] || esc(k)}`).join(' · ');
+  const T = { correo: ['correo', 'correos'], telefono: ['teléfono', 'teléfonos'], curp: ['CURP', 'CURP'], tarjeta: ['tarjeta', 'tarjetas'] };
+  const pl = (n, uno, varios) => `<b>${num(n)}</b> ${Number(n) === 1 ? uno : varios}`;
+  const tipos = Object.entries(d.por_tipo || {}).map(([k, n]) => `${num(n)} ${(T[k] || [esc(k), esc(k)])[Number(n) === 1 ? 0 : 1]}`).join(' · ');
   $('seguridad').innerHTML = [
-    `<b>${num(d.datos_ocultados)}</b> datos personales ocultados en <b>${num(d.peticiones_protegidas)}</b> peticiones antes de llegar a un modelo${tipos ? ` (${tipos})` : ''}.`,
+    `${pl(d.datos_ocultados, 'dato personal ocultado', 'datos personales ocultados')} en ${pl(d.peticiones_protegidas, 'petición', 'peticiones')} antes de llegar a un modelo${tipos ? ` (${tipos})` : ''}.`,
     `<b>${num(d.llamadas)}</b> llamadas a modelos, cada una registrada con su organización, modelo y tokens.`,
     `<b>${num(d.frenadas)}</b> de <b>${num(d.tareas)}</b> tareas frenadas por las reglas (presupuesto, tope o configuración) sin gastar tokens.`,
-    `<b>${num(d.accesos_activos)}</b> accesos activos y <b>${num(d.accesos_cortados)}</b> desactivados. Nadie entra sin invitación.`,
+    `${pl(d.accesos_activos, 'acceso activo', 'accesos activos')} y ${pl(d.accesos_cortados, 'desactivado', 'desactivados')}. Nadie entra sin invitación.`,
     'Las llaves de los modelos viven en el servidor: ningún usuario ni cliente tiene una.'
   ].map(x => `<li>${x}</li>`).join('');
 }
