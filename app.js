@@ -131,15 +131,26 @@ setInterval(totalNotas, 5000);
 // ── En vivo: tareas con sus pasos y consumo ──
 async function cargarVivo(forzar) {
   if (!S.user || !S.mias.length) return;
-  const [t, c, f] = await Promise.all([
+  const [t, c, f, a] = await Promise.all([
     sb.from('cm_tareas').select('id,org_id,pregunta,estado,plan,respuesta,motivo,creado').order('creado', { ascending: false }).limit(12),
-    sb.rpc('cm_consumo_visible'), sb.rpc('cm_facturacion')]);
+    sb.rpc('cm_consumo_visible'), sb.rpc('cm_facturacion'), sb.rpc('cm_analitica_modelos')]);
+  if (!a.error) pintarAnalitica(a.data || []);
   if (t.error) return;
   S.tareas = t.data || []; S.factura = f.data || []; S.consumo = {};
   (c.data || []).forEach(r => { S.consumo[r.org_id] = r; });
   const tj = JSON.stringify(S.tareas);
   if (forzar || tj !== S._tj) { S._tj = tj; pintarTareas(); }
   if (S.esAdmin && S.pintarConsumo) S.pintarConsumo();
+}
+// ── Analítica de modelos: la misma fila de cm_uso que cobra los tokens, servida en vivo; cada llamada va también a PostHog ──
+function pintarAnalitica(filas) {
+  const seg = ms => ms == null ? 'sin medir' : (ms / 1000).toLocaleString('es-MX', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s';
+  let tot = 0, ph = 0;
+  $('analitica').innerHTML = filas.length ? `<table><thead><tr><th>Modelo</th><th>Llamadas</th><th>Tokens de entrada</th><th>Tokens de salida</th><th>Latencia media</th><th>En PostHog</th></tr></thead><tbody>${filas.map(r => {
+    const m = S.modelo(r.modelo); tot += Number(r.llamadas); ph += Number(r.en_posthog);
+    return `<tr><td><span class="chip ${esc(m.tipo)}">${esc(m.nombre)}</span></td><td>${num(r.llamadas)}</td><td>${num(r.tokens_entrada)}</td><td>${num(r.tokens_salida)}</td><td>${seg(r.ms_promedio)}</td><td>${num(r.en_posthog)}</td></tr>`;
+  }).join('')}</tbody></table>` : '<p class="vacio">Todavía no hay llamadas a modelos en lo que puedes ver.</p>';
+  $('analitica-ph').textContent = filas.length ? `${num(ph)} de ${num(tot)} llamadas también están en PostHog LLM Analytics. Allá solo llegan medidas (modelo, tokens, latencia y organización): el texto no sale de Supabase.` : '';
 }
 function pintarTareas() {
   $('tareas').innerHTML = S.tareas.length ? S.tareas.map(t => {
@@ -170,7 +181,7 @@ function suscribir() {
     .subscribe(st => {
       S.rt = st; $('rt').className = 'punto' + (st === 'SUBSCRIBED' ? ' ok' : '');
       $('rt-texto').textContent = st === 'SUBSCRIBED' ? 'En vivo por Supabase Realtime' : 'Sin conexión en vivo: se actualiza cada 4 segundos';
-      $('rt-n').className = $('rt').className;
+      $('rt-n').className = $('rt-a').className = $('rt').className;
       $('rt-notas').textContent = st === 'SUBSCRIBED' ? 'En vivo: cada nota nueva aparece aquí sola, y solo si tu rol puede leerla (Supabase Realtime + RLS).' : 'Sin conexión en vivo: recarga para ver notas nuevas.';
     });
 }

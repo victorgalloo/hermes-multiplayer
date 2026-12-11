@@ -435,6 +435,20 @@ end $$;
 revoke execute on function public.cm_log(uuid,text,jsonb) from authenticated;
 grant execute on function public.cm_resumen_publico() to anon;
 
+-- Analítica de modelos: latencia de cada llamada y si también quedó registrada en PostHog LLM Analytics.
+alter table public.cm_uso add column if not exists ms integer;
+alter table public.cm_uso add column if not exists en_posthog boolean not null default false;
+-- security invoker: pasa por la política cm_uso_ver, así cada quien ve solo la analítica de lo que puede leer.
+create or replace function public.cm_analitica_modelos() returns table (
+  modelo text, llamadas bigint, tokens_entrada bigint, tokens_salida bigint, ms_promedio integer, medidas bigint, en_posthog bigint, ultima timestamptz)
+language sql stable security invoker set search_path = public as $$
+  select u.modelo, count(*)::bigint, sum(u.tokens_entrada)::bigint, sum(u.tokens_salida)::bigint,
+         round(avg(u.ms))::integer, count(u.ms)::bigint, count(*) filter (where u.en_posthog)::bigint, max(u.creado)
+  from cm_uso u group by u.modelo order by count(*) desc, u.modelo
+$$;
+revoke all on function public.cm_analitica_modelos() from public, anon;
+grant execute on function public.cm_analitica_modelos() to authenticated;
+
 -- Realtime
 do $$
 begin

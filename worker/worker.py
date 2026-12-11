@@ -67,6 +67,39 @@ def elegir_notas(notas, pregunta, org_id, n=3):
 def texto_de(resp):
     return "".join(b.get("text", "") for b in resp["output"]["message"]["content"] if "text" in b).strip()
 
+PH_HOST = os.environ.get("POSTHOG_HOST", "https://us.i.posthog.com")
+def _llave_posthog():
+    k = os.environ.get("POSTHOG_PROJECT_KEY", "").strip()
+    if k:
+        return k
+    try:
+        return open(os.path.expanduser("~/.config/hermes-multiplayer/posthog_project_key")).read().strip()
+    except OSError:
+        return ""
+PH_KEY = _llave_posthog()
+
+def a_posthog(tarea_id, org, modelo, papel, te, ts, ms):
+    """Registra la llamada en PostHog LLM Analytics como $ai_generation. Devuelve True si PostHog la aceptó.
+    Gobernanza: solo salen medidas (modelo, tokens, latencia, organización). El texto de la petición, las notas
+    y la respuesta NUNCA salen de Supabase. Si PostHog no está configurado o falla, la tarea sigue igual."""
+    if not PH_KEY:
+        return False
+    cuerpo = {"api_key": PH_KEY, "event": "$ai_generation", "distinct_id": "org:" + org["id"],
+              "timestamp": iso(datetime.now(timezone.utc)),
+              "properties": {"$ai_trace_id": tarea_id, "$ai_span_name": papel, "$ai_provider": "bedrock",
+                             "$ai_model": modelo, "$ai_input_tokens": te, "$ai_output_tokens": ts,
+                             "$ai_latency": round(ms / 1000, 3), "$ai_is_error": False,
+                             "$process_person_profile": False,
+                             "papel": papel, "org_id": org["id"], "org_nombre": org.get("nombre")}}
+    try:
+        req = urllib.request.Request(PH_HOST + "/i/v0/e/", data=json.dumps(cuerpo).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "User-Agent": "hermes-multiplayer-worker/1.0"})
+        with urllib.request.urlopen(req, timeout=4) as r:
+            return r.status == 200
+    except Exception as e:
+        log("posthog no aceptó la llamada:", type(e).__name__)
+        return False
+
 class Trabajador:
     def __init__(self):
         import boto3
@@ -146,9 +179,12 @@ class Trabajador:
             rest("PATCH", f"/cm_tareas?id=eq.{t['id']}", {"plan": plan})
             t0 = time.time()
             texto, te, ts = self.llamar(modelo, sistema, usuario)
+            ms = int((time.time() - t0) * 1000)
+            en_ph = a_posthog(t["id"], org, modelo, papel, te, ts, ms)
             rest("POST", "/cm_uso", {"tarea_id": t["id"], "org_id": org["id"], "usuario_id": t.get("usuario_id"),
-                                     "modelo": modelo, "papel": papel, "tokens_entrada": te, "tokens_salida": ts})
-            p.update(estado="listo", tokens_entrada=te, tokens_salida=ts, ms=int((time.time() - t0) * 1000),
+                                     "modelo": modelo, "papel": papel, "tokens_entrada": te, "tokens_salida": ts,
+                                     "ms": ms, "en_posthog": en_ph})
+            p.update(estado="listo", tokens_entrada=te, tokens_salida=ts, ms=ms,
                      salida=(texto or "(sin texto)")[:700])
             rest("PATCH", f"/cm_tareas?id=eq.{t['id']}", {"plan": plan})
             log(" ", papel, modelo, f"{te}+{ts} tokens")
