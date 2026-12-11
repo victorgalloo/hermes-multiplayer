@@ -176,13 +176,15 @@ function pintarTableros(d) {
   const pct = (a, t) => Number(t) ? Math.round(100 * Number(a) / Number(t)) + '%' : '0%';
   const T = d.tareas || {}, orgs = d.por_org || [], ae = d.es_admin_empresa;
   const tok = (d.por_tipo || []).reduce((s, r) => s + Number(r.tokens), 0), abiertos = (d.por_tipo || []).filter(r => r.tipo === 'abierto').reduce((s, r) => s + Number(r.tokens), 0);
-  const sum = k => orgs.reduce((s, o) => s + Number(o[k] || 0), 0), costo = sum('costo_usd'), precio = sum('precio_usd');
+  const sum = k => orgs.some(o => o[k] != null) ? orgs.reduce((s, o) => s + Number(o[k] || 0), 0) : null, costo = sum('costo_usd'), precio = sum('precio_usd');
+  const sinPrecio = 'Aún no hay precio capturado para los modelos usados: el dinero aparece cuando el admin de la empresa lo captura.';
+  const dinero = precio == null ? sinPrecio : ae && costo != null ? `Este mes: costo de <b>${usd(costo)}</b>, precio a clientes de <b>${usd(precio)}</b>, margen de <b>${usd(precio - costo)}</b>.` : `Facturable este mes: <b>${usd(precio)}</b>.`;
   const TIPO = { empresa: 'Empresa', area: 'Área', cliente: 'Cliente' };
 
   li('tb-decisiones', [
     `${b(T.listas)} de ${b(T.total)} tareas resueltas (${pct(T.listas, T.total)}); respuesta media de <b>${seg(T.seg_promedio)}</b>.`,
     `<b>${pct(abiertos, tok)}</b> de los tokens los trabajaron modelos abiertos; el resto, modelos de frontera.`,
-    ae ? `Este mes: costo de <b>${usd(costo)}</b>, precio a clientes de <b>${usd(precio)}</b>, margen de <b>${usd(precio - costo)}</b>.` : `Precio acumulado este mes: <b>${usd(precio)}</b>.`,
+    dinero,
     `${b(d.ocultados)} datos personales no llegaron a ningún modelo.`]);
   tabla('tb-decisiones-t', ['Organización', 'Tipo', 'Tareas', 'Tokens del mes', 'Del presupuesto', 'Precio'].concat(ae ? ['Costo'] : []),
     orgs.map(o => [esc(o.nombre), TIPO[o.tipo] || esc(o.tipo), num(o.tareas), num(o.tokens), pct(o.tokens, o.presupuesto), usd(o.precio_usd)].concat(ae ? [usd(o.costo_usd)] : [])), 'Sin organizaciones visibles.');
@@ -199,7 +201,7 @@ function pintarTableros(d) {
     `${b(A.activos)} accesos activos${roles ? ` (${roles})` : ''} y ${b(A.desactivados)} desactivados.`,
     `${b(d.invitaciones)} invitaciones pendientes en lo que administras.`,
     `${b((d.orgs || {}).areas)} áreas internas y ${b((d.orgs || {}).clientes)} clientes.`,
-    ae ? `Facturable este mes: <b>${usd(precio)}</b> sobre un costo de <b>${usd(costo)}</b>.` : `Facturable este mes: <b>${usd(precio)}</b>.`]);
+    dinero]);
   tabla('tb-administracion-t', ['Organización', 'Tipo', 'Tokens del mes', 'Presupuesto', 'Usado', 'Precio'],
     orgs.map(o => [esc(o.nombre), TIPO[o.tipo] || esc(o.tipo), num(o.tokens), num(o.presupuesto), pct(o.tokens, o.presupuesto), usd(o.precio_usd)]), 'Sin organizaciones visibles.');
 
