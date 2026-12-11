@@ -51,7 +51,11 @@ async function sesion(user) {
   S.user = user;
   $('publico').hidden = !!user; $('privado').hidden = !user;
   if (S.canal) { sb.removeChannel(S.canal); S.canal = null; }
-  if (!user) { S._tj = ''; return contadores(); }
+  // Al cambiar de sesión no queda en la página nada de lo que veía la sesión anterior.
+  ['viendo', 'tareas', 'notas', 'orgs', 'precios', 'usuarios', 'invitaciones', 'factura', 'bitacora'].forEach(id => { $(id).innerHTML = ''; });
+  ['msg-pedir', 'msg-nota', 'msg-orgs', 'msg-precios', 'msg-usuarios'].forEach(id => msg(id, ''));
+  S._tj = ''; S.tareas = []; S.factura = []; S.consumo = {}; S.mias = [];
+  if (!user) return contadores();
   await cargarTodo();
   suscribir();
 }
