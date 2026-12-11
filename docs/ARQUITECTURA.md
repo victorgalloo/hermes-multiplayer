@@ -271,6 +271,8 @@ Quien no tiene membresía activa no ve nada: sin política que lo permita, RLS n
 | Su precio final, ya con margen | Sí | El de la suya | El de la suya | El de la suya |
 | Bitácora | La de todas | Solo la de la suya | No | No |
 
+Excepción conocida a la fila de consumo: ver «Una fuga chica conocida» en la sección 10.
+
 **Quién puede hacer qué** (cada acción es una función de la base; no hay otra forma de escribir):
 
 | Acción | Función | `admin_empresa` | `admin_org` | `miembro` | `lector` |
@@ -436,6 +438,12 @@ clientes reales faltaría, por lo menos:
 
 **Gobierno de datos**
 
+- **Una fuga chica conocida.** La función `cm_consumo_mes` le contesta a cualquier usuario con sesión el total de
+  tokens del mes de cualquier organización, si conoce su identificador. Es solo un número, sin texto, pero un
+  cliente no debería saber cuánto consume otro. Se corrige quitando a los usuarios el permiso de llamarla directo.
+  Comprobado el 10 de diciembre de 2026 a las 20:00 con el usuario de demo del Colegio.
+- **El total de notas es visible.** `cm_total_notas` le dice a cualquier miembro cuántas notas hay en la empresa,
+  para el renglón «N notas visibles de M». Sabe cuántas hay, no qué dicen.
 - **El trabajador usa la llave de servicio**, que se salta RLS. El aislamiento del conocimiento dentro del
   trabajador depende de su propio código, no de la base. En producción convendría que leyera con la identidad de
   quien pidió la tarea, o por una función que aplique las mismas reglas.
