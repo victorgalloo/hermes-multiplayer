@@ -134,6 +134,7 @@ kbd{font-family:inherit;font-size:12px;font-weight:600;border:1px solid var(--li
   .win.max{left:0!important;top:var(--bar)!important;width:100vw!important}
   .flow button{font-size:11px;padding:8px 2px}
   #clk{display:none}
+  .marco .pie button{padding:7px 14px;font-size:13px}
   .ico{font-size:12px;padding:8px 0 6px}
   #hero h1{letter-spacing:-1px}
   #desk{grid-template-columns:repeat(4,minmax(0,1fr))}
