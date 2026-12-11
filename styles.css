@@ -167,6 +167,9 @@ footer p { margin:8px 0; }
 
 /* Portada interactiva */
 #juega { text-align:left; }
+#publico #juega h2 { margin-top:0; font-size:24px; font-weight:400; }
+#publico #juega form { max-width:none; margin:0; }
+.fila-sala { font-variant-numeric:tabular-nums; }
 .chips { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
 button.chipb { background:transparent; color:var(--nieve); border-color:var(--pizarra); font-weight:400; text-align:left; }
 button.chipb:hover { border-color:var(--grafito); background:rgba(255,255,255,.04); }
