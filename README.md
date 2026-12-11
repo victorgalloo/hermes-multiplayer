@@ -67,3 +67,5 @@ flowchart LR
 
 - [Arquitectura completa](docs/ARQUITECTURA.md): piezas, jerarquía de empresa, áreas y clientes, recorrido de una tarea, modelo de datos, roles y permisos, gobierno de datos, facturación de tokens y qué falta para producción.
 - [Cómo lo hicimos](docs/COMO-LO-HICIMOS.md): quién hizo qué, línea de tiempo con horas reales, qué se probó con números y capturas del avance.
+
+Baúl de contraseñas para la implementación de clientes: [docs/BAUL.md](docs/BAUL.md).

@@ -8,13 +8,14 @@ const usd = v => v == null ? 'sin precio' : '$' + Number(v).toFixed(4);
 const rolesPara = org => ROLES.filter(([r]) => r !== 'admin_empresa' || (S.adminEmpresa && org && !org.padre_id));
 
 S.cargarAdmin = async () => {
-  const [m, i, b, p] = await Promise.all([
+  const [m, i, b, p, v] = await Promise.all([
     sb.from('cm_miembros').select('user_id,org_id,rol,nombre,correo,activo').order('correo'),
     sb.from('cm_invitaciones').select('id,correo,org_id,rol,creado').eq('usada', false).order('creado', { ascending: false }),
     sb.from('cm_bitacora').select('id,org_id,actor,accion,detalle,creado').order('id', { ascending: false }).limit(30),
-    S.adminEmpresa ? sb.rpc('cm_admin_precios') : Promise.resolve({ data: [] })]);
-  S.miembros = m.data || []; S.invit = i.data || []; S.bit = b.data || []; S.precios = p.data || [];
-  pintarOrgs(); pintarPrecios(); pintarUsuarios(); pintarBitacora(); S.pintarConsumo();
+    S.adminEmpresa ? sb.rpc('cm_admin_precios') : Promise.resolve({ data: [] }),
+    sb.from('cm_baul').select('id,org_id,servicio,usuario,guardado_por,creado,usos,ultimo_uso').order('creado', { ascending: false })]);
+  S.miembros = m.data || []; S.invit = i.data || []; S.bit = b.data || []; S.precios = p.data || []; S.baul = v.data || [];
+  pintarOrgs(); pintarPrecios(); pintarUsuarios(); pintarBaul(); pintarBitacora(); S.pintarConsumo();
 };
 
 function pintarOrgs() {
@@ -89,6 +90,42 @@ function pintarUsuarios() {
   $('invitaciones').innerHTML = S.invit.length ? '<h3>Invitaciones pendientes</h3>' + S.invit.map(i =>
     `<div class="bit"><b>${esc(i.correo)}</b> · ${esc(S.nombreOrg(i.org_id))} · ${esc((ROLES.find(r => r[0] === i.rol) || [0, i.rol])[1])}</div>`).join('') : '';
 }
+
+// ── Baúl de contraseñas: aquí solo hay metadatos; la contraseña sale del navegador ya cifrada para el agente ──
+function pintarBaul() {
+  $('baul-org').innerHTML = S.opts(S.adminOrgs.map(id => [id, S.nombreOrg(id)]), $('baul-org').value);
+  $('baul-demo').hidden = !/@demo\.constanza\.app$/i.test(S.user.email || '');
+  $('baul').innerHTML = S.baul.length ? S.baul.map(s => {
+    const uso = s.usos ? `el agente la usó ${num(s.usos)} ${Number(s.usos) === 1 ? 'vez' : 'veces'}, la última el ${new Date(s.ultimo_uso).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}` : 'el agente no la ha usado';
+    return `<div class="fila" data-secreto="${s.id}"><div class="cab"><b>${esc(s.servicio)}</b><span>${esc(S.nombreOrg(s.org_id))}</span></div>
+      <div class="controles"><span class="peq">${esc(s.usuario || 'Sin usuario')} · contraseña cifrada · ${uso}</span>
+      <button type="button" class="sec mini" data-borrar-secreto>Borrar</button></div></div>`;
+  }).join('') : '<p class="vacio">El baúl está vacío.</p>';
+}
+async function cifrarParaAgente(texto) {
+  const bytes = new TextEncoder().encode(texto);
+  if (bytes.length > 190) throw new Error('larga');
+  const der = Uint8Array.from(atob((window.CM_CONFIG || {}).baulLlave || ''), c => c.charCodeAt(0));
+  const llave = await crypto.subtle.importKey('spki', der, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+  const sobre = new Uint8Array(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, llave, bytes));
+  return btoa(String.fromCharCode(...sobre));
+}
+$('f-baul').addEventListener('submit', async e => {
+  e.preventDefault();
+  const campo = $('baul-pass');
+  let sobre;
+  try { sobre = await cifrarParaAgente(campo.value); }
+  catch (err) { S.msg('msg-baul', err.message === 'larga' ? 'Esa contraseña es demasiado larga para el baúl (máximo 190 caracteres). No se envió.' : 'No pude cifrar la contraseña en este navegador, así que no la envié.', true); return; }
+  campo.value = '';
+  const ok = await S.rpc('cm_baul_guardar', { p_org: $('baul-org').value, p_servicio: $('baul-servicio').value, p_usuario: $('baul-usuario').value, p_sobre: sobre },
+    'msg-baul', 'Guardada. Se cifró aquí, en tu navegador; desde ahora solo el agente puede abrirla.');
+  if (ok) { $('baul-servicio').value = ''; $('baul-usuario').value = ''; S.recargar(); }
+});
+$('baul').addEventListener('click', async e => {
+  const b = e.target.closest('[data-borrar-secreto]'); if (!b) return;
+  const ok = await S.rpc('cm_baul_borrar', { p_id: b.closest('.fila').dataset.secreto }, 'msg-baul', 'Borrada del baúl. El agente ya no puede usarla.');
+  if (ok) S.recargar();
+});
 
 function pintarBitacora() {
   $('bitacora').innerHTML = S.bit.length ? S.bit.map(b => `<div class="bit">${new Date(b.creado).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })} ·

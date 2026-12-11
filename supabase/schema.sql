@@ -606,3 +606,76 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.cm_actividad_publica() from public;
 grant execute on function public.cm_actividad_publica() to anon, authenticated;
+
+-- ── Baúl de contraseñas ──
+-- El cliente guarda la contraseña de un servicio para que el agente haga la implementación. La contraseña se cifra
+-- en el navegador con la llave pública del agente (RSA-OAEP) y lo que llega aquí es el sobre cerrado, que además se
+-- guarda en Supabase Vault. Nadie lo abre desde la plataforma: ni el cliente, ni el admin de la empresa, ni un modelo.
+-- Solo el agente (service_role + su llave privada, que vive en su servidor) y cada uso queda en la bitácora.
+create table if not exists public.cm_baul (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.cm_orgs(id) on delete cascade,
+  servicio text not null check (char_length(servicio) between 1 and 60),
+  usuario text not null default '' check (char_length(usuario) <= 120),
+  secreto_id uuid not null,
+  guardado_por text not null,
+  creado timestamptz not null default now(),
+  usos integer not null default 0,
+  ultimo_uso timestamptz
+);
+alter table public.cm_baul enable row level security;
+revoke all on public.cm_baul from anon, authenticated;
+-- Solo metadatos, y solo a quien administra esa organización. La columna del secreto no se concede a nadie.
+grant select (id, org_id, servicio, usuario, guardado_por, creado, usos, ultimo_uso) on public.cm_baul to authenticated;
+drop policy if exists cm_baul_ver on public.cm_baul;
+create policy cm_baul_ver on public.cm_baul for select to authenticated using (cm_es_admin_de(org_id));
+
+create or replace function public.cm_baul_guardar(p_org uuid, p_servicio text, p_usuario text, p_sobre text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_sec uuid; v_id uuid;
+begin
+  if not cm_es_admin_de(p_org) then raise exception 'Solo un admin de esta organización guarda contraseñas en su baúl'; end if;
+  if coalesce(btrim(p_servicio), '') = '' then raise exception 'Falta el nombre del servicio'; end if;
+  -- Un sobre RSA-2048 en base64 mide exactamente 344 caracteres: así no entra una contraseña en texto claro.
+  if p_sobre is null or p_sobre !~ '^[A-Za-z0-9+/]{171}[A-Za-z0-9+/]{171}==$' then raise exception 'El baúl solo recibe la contraseña ya cifrada en tu navegador'; end if;
+  if (select count(*) from cm_baul where org_id = p_org) >= 10 then raise exception 'Este baúl ya tiene 10 contraseñas: borra una antes de guardar otra'; end if;
+  v_sec := vault.create_secret(p_sobre, 'cm_baul_' || gen_random_uuid()::text, 'Hermes Multiplayer · baúl');
+  insert into cm_baul (org_id, servicio, usuario, secreto_id, guardado_por)
+  values (p_org, left(btrim(p_servicio), 60), left(coalesce(btrim(p_usuario), ''), 120), v_sec, coalesce(auth.jwt() ->> 'email', 'sistema'))
+  returning id into v_id;
+  perform cm_log(p_org, 'secreto_guardado', jsonb_build_object('servicio', left(btrim(p_servicio), 60)));
+  return v_id;
+end $$;
+
+create or replace function public.cm_baul_borrar(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare r public.cm_baul;
+begin
+  select * into r from cm_baul where id = p_id;
+  if not found or not cm_es_admin_de(r.org_id) then raise exception 'Sin permiso para borrar esa contraseña'; end if;
+  delete from vault.secrets where id = r.secreto_id;
+  delete from cm_baul where id = p_id;
+  perform cm_log(r.org_id, 'secreto_borrado', jsonb_build_object('servicio', r.servicio));
+end $$;
+
+-- Solo el agente: entrega el sobre cerrado, cuenta el uso y lo deja en la bitácora con su motivo.
+create or replace function public.cm_baul_usar(p_id uuid, p_motivo text) returns text
+language plpgsql security definer set search_path = public as $$
+declare r public.cm_baul; v text;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then raise exception 'Solo el agente abre el baúl'; end if;
+  if coalesce(btrim(p_motivo), '') = '' then raise exception 'Falta el motivo: sin motivo no se abre el baúl'; end if;
+  select * into r from cm_baul where id = p_id;
+  if not found then raise exception 'Esa contraseña no existe'; end if;
+  select decrypted_secret into v from vault.decrypted_secrets where id = r.secreto_id;
+  update cm_baul set usos = usos + 1, ultimo_uso = now() where id = p_id;
+  insert into cm_bitacora (org_id, actor, accion, detalle)
+  values (r.org_id, 'agente', 'secreto_usado', jsonb_build_object('servicio', r.servicio, 'motivo', left(btrim(p_motivo), 200)));
+  return v;
+end $$;
+
+revoke all on function public.cm_baul_guardar(uuid,text,text,text) from public, anon;
+revoke all on function public.cm_baul_borrar(uuid) from public, anon;
+grant execute on function public.cm_baul_guardar(uuid,text,text,text), public.cm_baul_borrar(uuid) to authenticated;
+revoke all on function public.cm_baul_usar(uuid,text) from public, anon, authenticated;
+grant execute on function public.cm_baul_usar(uuid,text) to service_role;

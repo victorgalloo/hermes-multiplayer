@@ -111,11 +111,18 @@ cfg = {
     "demos": [{"correo": c, "etiqueta": e} for c, _, _, _, e in DEMOS if e],
     "repo": "https://github.com/victorgalloo/hermes-multiplayer",
 }
+# Llave del baúl: la privada se queda en este servidor (600); a config.js solo va la pública.
+import base64 as _b64, os as _os, subprocess as _sp
+_priv = _os.path.expanduser("~/.config/supabase-builderday/baul_privada.pem")
+if not _os.path.exists(_priv):
+    _sp.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", _priv], check=True, capture_output=True)
+    _os.chmod(_priv, 0o600)
+baul_pub = _b64.b64encode(_sp.run(["openssl", "pkey", "-in", _priv, "-pubout", "-outform", "DER"], check=True, capture_output=True).stdout).decode()
 lineas = ["// Generado por setup.sh. Todo lo de aquí es público a propósito (la llave pública solo pasa por RLS).",
           "window.CM_CONFIG = {",
           f'  url: {json.dumps(cfg["url"])},', f'  anonKey: {json.dumps(cfg["anonKey"])},',
           f'  demoPass: "{pw}",', f'  demos: {json.dumps(cfg["demos"], ensure_ascii=False)},',
-          f'  repo: {json.dumps(cfg["repo"])}', "};", ""]
+          f'  repo: {json.dumps(cfg["repo"])},', f'  baulLlave: "{baul_pub}"', "};", ""]
 open("config.js", "w").write("\n".join(lineas))
 print("✓ config.js escrito")
 
