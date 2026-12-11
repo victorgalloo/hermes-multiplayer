@@ -434,7 +434,10 @@ clientes reales faltaría, por lo menos:
 **Identidad y acceso**
 
 - **Usuarios de demo con contraseña pública.** Los botones «Entra como» usan cuentas cuya contraseña está en
-  `config.js` a propósito. En producción no existen.
+  `config.js` a propósito. En producción no existen. Como cualquiera puede entrar con ellas, esas cuentas ven todo lo de su
+  rol pero no cambian usuarios, invitaciones ni presupuestos (función `cm_es_demo` en `supabase/schema.sql`;
+  sección 4 de `pruebas/administracion.py`). Sí pueden pedir tareas, guardar notas, capturar precios y dar de alta
+  clientes.
 - **Registro sin confirmar correo.** `setup.sh` apaga la confirmación para que los invitados entren directo. Con
   eso, quien se registre con un correo invitado se queda con la invitación aunque el correo no sea suyo. En
   producción: confirmación obligatoria y, de preferencia, entrada con la cuenta corporativa y doble factor.
