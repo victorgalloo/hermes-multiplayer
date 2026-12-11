@@ -64,7 +64,7 @@ $('csv').addEventListener('click', () => {
   const filas = filasFactura().map(r => [r.org.nombre, r.org.tipo, r.modelo, r.m.tipo, r.llamadas, r.tokens_entrada, r.tokens_salida, r.costo_usd, r.margen_pct, r.precio_usd].map(q).join(','));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + [cab.join(',')].concat(filas).join('\n')], { type: 'text/csv;charset=utf-8' }));
-  a.download = 'consumo-constanza-' + new Date().toISOString().slice(0, 7) + '.csv';
+  a.download = 'consumo-hermes-' + new Date().toISOString().slice(0, 7) + '.csv';
   document.body.appendChild(a); a.click(); a.remove();
 });
 
