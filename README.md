@@ -24,7 +24,7 @@ Demo: https://victorgalloo.github.io/hermes-multiplayer/
 ## Cómo se corre
 1. `./setup.sh` — aplica esquema y semilla, crea los usuarios de demo, escribe `config.js` y prueba RLS.
 2. `python3 worker/worker.py` — el trabajador (necesita credenciales de AWS con acceso a Bedrock en `us-east-1`).
-3. `python3 pruebas/punta_a_punta.py` (25 comprobaciones) y `python3 pruebas/administracion.py` (23): terminan en «TODO PASA» o dicen cuál falló.
+3. `python3 pruebas/punta_a_punta.py` (23 comprobaciones) y `python3 pruebas/administracion.py` (22): terminan en «TODO PASA» o dicen cuál falló.
 
 ## Qué quedó probado (10-dic-2026, contra el proyecto real)
 - Una tarea del Colegio: 4 pasos en 13 s; 863 tokens de modelo de frontera (Claude) + 345 de modelo abierto (DeepSeek V3.2), tal como los devolvió Bedrock.
