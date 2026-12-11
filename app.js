@@ -93,7 +93,7 @@ async function sesion(user) {
 const cargarTodo = S.recargar = async () => {
   const [mi, orgs, mods, notas, total] = await Promise.all([
     sb.from('cm_miembros').select('org_id,rol,nombre,correo').eq('user_id', S.user.id).eq('activo', true),
-    sb.from('cm_orgs').select('id,nombre,tipo,padre_id,modelo_orquestador,modelo_talacha,presupuesto_tokens_mes'),
+    sb.from('cm_orgs').select('id,nombre,tipo,padre_id,modelo_orquestador,modelo_talacha,presupuesto_tokens_mes,motor'),
     sb.from('cm_modelos').select('id,nombre,tipo,activo'),
     sb.from('cm_conocimiento').select('id,org_id,alcance,titulo,contenido,autor,creado').order('creado'),
     sb.rpc('cm_total_notas')]);
@@ -290,7 +290,7 @@ function pintarTareas() {
         ${p.salida ? `<details><summary>Ver qué hizo</summary><pre>${esc(p.salida)}</pre></details>` : ''}</li>`;
     }).join('');
     return `<div class="tarea ${esc(t.estado)}"><div class="cab"><span class="est">${EST[t.estado] || esc(t.estado)}</span>
-      <span>${esc(S.nombreOrg(t.org_id))} · ${hora(t.creado)}</span></div>
+      <span>${plan.some(p => p.motor === 'strands') ? '<span class="chip">Strands · Rust</span> ' : ''}${esc(S.nombreOrg(t.org_id))} · ${hora(t.creado)}</span></div>
       <p class="preg">${esc(t.pregunta)}</p>${pasos ? `<ol class="pasos">${pasos}</ol>` : ''}
       ${t.respuesta ? `<div class="resp">${esc(t.respuesta)}</div>` : ''}${t.motivo ? `<div class="motivo">${esc(t.motivo)}</div>` : ''}
       ${tot ? `<p class="tok">Total de la tarea: ${num(tot)} tokens</p>` : ''}</div>`;

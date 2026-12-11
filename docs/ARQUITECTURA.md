@@ -487,3 +487,45 @@ clientes reales faltaría, por lo menos:
 ---
 
 Volver al [README](../README.md) · Cómo se construyó: [COMO-LO-HICIMOS.md](COMO-LO-HICIMOS.md)
+
+## 11. Motor Strands (Rust)
+
+Cada organización tiene un **motor** (`cm_orgs.motor`): `directo` (el de siempre, `worker/worker.py`) o `strands`.
+Lo cambia solo el admin de la empresa, con `cm_motor_org(p_org, p_motor)` (deja renglón `motor_cambiado` en
+`cm_bitacora`); en la pantalla es el selector «Motor» de cada organización.
+
+**Qué hace.** `worker-rs/` es un segundo trabajador, en Rust, hecho con el SDK `strands` 0.1.0 (vista previa,
+solo la función `bedrock`). Toma de la fila SOLO tareas de organizaciones `strands` (PATCH condicionado a
+`estado=en_fila`, igual que `worker.py`). En vez del plan fijo de tres llamadas, Claude (el `modelo_orquestador`
+de la organización) es un **agente** que decide en cada vuelta qué herramienta usar y cuándo contestar.
+
+**Herramientas que tiene el modelo: dos, y nada más.**
+- `buscar_conocimiento(consulta)`: hasta 3 notas por coincidencia de palabras. Las notas se bajan ANTES de crear el
+  agente con la misma regla que `worker.py` (alcance «empresa» de su empresa raíz + alcance «org» propias). El
+  modelo no puede pedir otra organización: la herramienta no recibe organización.
+- `talacha(subtarea)`: un subagente de Strands con el `modelo_talacha` (modelo abierto por Bedrock), **sin
+  herramientas**, que recibe las notas permitidas y regresa su texto.
+
+**Lo que el modelo NO tiene:** terminal, archivos, internet (`web_fetch`, búsqueda), MCP ni ejecución de scripts.
+Por eso se construyó sobre el SDK y no sobre `strands-harness`: el harness trae de fábrica herramientas de shell,
+archivos, web y scripts (Monty, como dependencia fija). Antes de CADA llamada al orquestador, un hook lee las
+herramientas registradas; si aparece otra que no sea esas dos, cancela la llamada. La lista queda guardada en cada
+paso del orquestador (`plan[].herramientas`) y en `cm_bitacora` (`tarea_lista` / `tarea_rechazada`).
+
+**Cómo se mide.** Hooks del SDK: `BeforeModelCallEvent` abre el paso, `ModelStreamUpdateEvent` lee el `usage`
+que manda Bedrock y `AfterModelCallEvent` escribe el renglón en `cm_uso` (`papel`, tokens, `ms`, `en_posthog`).
+La talacha toma los tokens de las métricas del subagente. `cm_tareas.plan` lleva la misma forma de pasos que
+`worker.py` más `"motor":"strands"`; la lista de tareas muestra la etiqueta «Strands · Rust».
+
+**Topes:** 6 llamadas a modelo por tarea (la talacha se niega si no queda una para la respuesta final), `max_tokens`
+500, 60 s por tarea, presupuesto del mes (`cm_consumo_mes`) y 150 tareas por hora, como `worker.py`. Si Claude
+frena la petición por su filtro (`ContentFiltered`), la tarea queda `rechazada` con motivo claro.
+
+**Respaldo.** `worker.py` deja las tareas `strands` al de Rust, pero si una lleva más de 20 s `en_fila` la saca él.
+El de Rust nunca toma tareas de organizaciones `directo`. Prueba: `python3 pruebas/strands.py`.
+
+**Qué falta.** El SDK está en vista previa (0.x): fijado a `=0.1.0`. Una tarea por Strands gasta más tokens que
+una directa (cada vuelta reenvía la conversación y la descripción de las herramientas). Los candados de systemd de
+montaje (`ProtectSystem`, `ProtectHome`, `PrivateTmp`) no se aplican en el administrador de usuario de este
+servidor (AppArmor bloquea los espacios de nombres sin privilegios); sí aplica `NoNewPrivileges`. Un solo
+trabajador de Rust atiende una tarea a la vez.

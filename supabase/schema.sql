@@ -594,3 +594,24 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.cm_actividad_publica() from public;
 grant execute on function public.cm_actividad_publica() to anon, authenticated;
+
+-- ───────────── Motor por organización: «directo» (worker.py) o «strands» (worker-rs, agente de Strands en Rust) ─────────────
+alter table public.cm_orgs add column if not exists motor text not null default 'directo';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'cm_orgs_motor_check') then
+    alter table public.cm_orgs add constraint cm_orgs_motor_check check (motor in ('directo','strands'));
+  end if;
+end $$;
+grant select (motor) on public.cm_orgs to authenticated;
+
+create or replace function public.cm_motor_org(p_org uuid, p_motor text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not (cm_es_admin_empresa() and cm_raiz(p_org) = cm_mi_empresa()) then raise exception 'Solo el admin de la empresa elige el motor'; end if;
+  if p_motor not in ('directo','strands') then raise exception 'Motor inválido: directo o strands'; end if;
+  update cm_orgs set motor = p_motor where id = p_org;
+  if not found then raise exception 'Organización desconocida'; end if;
+  perform cm_log(p_org, 'motor_cambiado', jsonb_build_object('motor', p_motor));
+end $$;
+revoke all on function public.cm_motor_org(uuid,text) from public, anon;
+grant execute on function public.cm_motor_org(uuid,text) to authenticated;

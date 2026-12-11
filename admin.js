@@ -4,6 +4,7 @@ window.CM_ADMIN = function (S) {
 const { $, esc, num, sb } = S;
 const TIPO = { empresa: 'Empresa', area: 'Área interna', cliente: 'Cliente' };
 const ROLES = [['admin_empresa', 'Admin de la empresa'], ['admin_org', 'Admin de su organización'], ['miembro', 'Miembro'], ['lector', 'Lector']];
+const MOTORES = [['directo', 'Directo'], ['strands', 'Strands']];
 const usd = v => v == null ? 'sin precio' : '$' + Number(v).toFixed(4);
 const rolesPara = org => ROLES.filter(([r]) => r !== 'admin_empresa' || (S.adminEmpresa && org && !org.padre_id));
 
@@ -27,8 +28,9 @@ function pintarOrgs() {
           <label>Talacha<select name="tal">${S.opts(todos, o.modelo_talacha)}</select></label>
           <label>Presupuesto (tokens al mes)<input name="pres" type="number" min="0" step="1000" value="${esc(o.presupuesto_tokens_mes)}"></label>
           <label>Margen %<input name="mar" type="number" min="0" max="500" step="0.5" value="${esc(mar ?? 0)}"></label>
-          <button type="button" class="sec mini" data-guardar-org="${o.id}">Guardar</button></div>`
-      : `<p class="peq">Orquesta: ${esc(S.modelo(o.modelo_orquestador).nombre)} · Talacha: ${esc(S.modelo(o.modelo_talacha).nombre)}</p>`;
+          <button type="button" class="sec mini" data-guardar-org="${o.id}">Guardar</button>
+          <label>Motor<select name="motor" data-motor="${o.id}">${S.opts(MOTORES, o.motor || 'directo')}</select></label></div>`
+      : `<p class="peq">Orquesta: ${esc(S.modelo(o.modelo_orquestador).nombre)} · Talacha: ${esc(S.modelo(o.modelo_talacha).nombre)} · Motor: ${o.motor === 'strands' ? 'Strands' : 'Directo'}</p>`;
     return `<div class="org ${o.tipo}" data-org="${o.id}"><div class="cab"><b>${o.padre_id ? '└ ' : ''}${esc(o.nombre)}</b><span class="chip">${TIPO[o.tipo]}</span></div>
       ${cuerpo}<div class="barra"><i id="bar-${o.id}"></i></div><p class="peq" id="cons-${o.id}"></p></div>`;
   }).join('');
@@ -100,6 +102,11 @@ $('orgs').addEventListener('click', async e => {
   const b = e.target.closest('[data-guardar-org]'); if (!b) return;
   const c = b.closest('.org'), v = n => c.querySelector(`[name=${n}]`).value;
   const ok = await S.rpc('cm_config_org', { p_org: b.dataset.guardarOrg, p_orquestador: v('orq'), p_talacha: v('tal'), p_presupuesto: Number(v('pres')), p_margen: Number(v('mar')) }, 'msg-orgs', 'Configuración guardada.');
+  if (ok) S.recargar();
+});
+$('orgs').addEventListener('change', async e => {
+  const s = e.target.closest('[data-motor]'); if (!s) return;
+  const ok = await S.rpc('cm_motor_org', { p_org: s.dataset.motor, p_motor: s.value }, 'msg-orgs', s.value === 'strands' ? 'Motor Strands: esta organización la atiende el agente de Rust.' : 'Motor directo.');
   if (ok) S.recargar();
 });
 $('f-cliente').addEventListener('submit', async e => {

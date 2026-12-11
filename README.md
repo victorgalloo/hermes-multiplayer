@@ -27,6 +27,7 @@ Demo: https://victorgalloo.github.io/hermes-multiplayer/
 - `setup.sh` — aplica el esquema, configura Auth, crea usuarios demo y prueba RLS.
 - `index.html`, `app.js`, `admin.js`, `styles.css`, `config.js` — sitio estático sin build (supabase-js por CDN).
 - `worker/worker.py` — trabajador (stdlib + boto3).
+- `worker-rs/` — motor «Strands»: segundo trabajador en Rust; Claude es un agente de Strands con solo dos herramientas (notas de su organización y un modelo abierto). Se enciende por organización; detalle en `docs/ARQUITECTURA.md` §11.
 - `pruebas/punta_a_punta.py` — prueba real por REST contra el proyecto (solo lee `config.js`, que es público).
 
 ## Cómo se corre
