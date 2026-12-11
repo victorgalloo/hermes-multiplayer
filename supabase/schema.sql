@@ -1,0 +1,445 @@
+-- Constanza Multiplayer · esquema (idempotente). Todo con prefijo cm_ en public.
+create extension if not exists pgcrypto;
+
+-- ───────────── Tablas ─────────────
+create table if not exists public.cm_orgs (
+  id uuid primary key default gen_random_uuid(),
+  nombre text not null,
+  tipo text not null check (tipo in ('empresa','area','cliente')),
+  padre_id uuid references public.cm_orgs(id) on delete cascade,
+  modelo_orquestador text,
+  modelo_talacha text,
+  presupuesto_tokens_mes bigint not null default 200000,
+  margen_pct numeric not null default 30,
+  creado timestamptz not null default now()
+);
+
+create table if not exists public.cm_miembros (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  org_id uuid not null references public.cm_orgs(id) on delete cascade,
+  rol text not null check (rol in ('admin_empresa','admin_org','miembro','lector')),
+  nombre text,
+  correo text,
+  activo boolean not null default true,
+  creado timestamptz not null default now(),
+  primary key (user_id, org_id)
+);
+
+create table if not exists public.cm_invitaciones (
+  id uuid primary key default gen_random_uuid(),
+  correo text not null,
+  org_id uuid not null references public.cm_orgs(id) on delete cascade,
+  rol text not null check (rol in ('admin_empresa','admin_org','miembro','lector')),
+  invitado_por uuid,
+  usada boolean not null default false,
+  creado timestamptz not null default now()
+);
+
+create table if not exists public.cm_modelos (
+  id text primary key,
+  nombre text not null,
+  tipo text not null check (tipo in ('frontera','abierto')),
+  precio_entrada_usd_1m numeric,
+  precio_salida_usd_1m numeric,
+  activo boolean not null default true
+);
+
+create table if not exists public.cm_conocimiento (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.cm_orgs(id) on delete cascade,
+  alcance text not null check (alcance in ('empresa','org')),
+  titulo text not null,
+  contenido text not null,
+  autor text,
+  creado timestamptz not null default now()
+);
+
+create table if not exists public.cm_tareas (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.cm_orgs(id) on delete cascade,
+  usuario_id uuid,
+  pregunta text not null,
+  estado text not null default 'en_fila' check (estado in ('en_fila','trabajando','lista','rechazada')),
+  plan jsonb not null default '[]'::jsonb,
+  respuesta text,
+  motivo text,
+  creado timestamptz not null default now(),
+  terminado timestamptz
+);
+create index if not exists cm_tareas_estado_idx on public.cm_tareas (estado, creado);
+
+create table if not exists public.cm_uso (
+  id bigserial primary key,
+  tarea_id uuid references public.cm_tareas(id) on delete set null,
+  org_id uuid not null references public.cm_orgs(id) on delete cascade,
+  usuario_id uuid,
+  modelo text not null,
+  papel text not null check (papel in ('orquestador','talacha')),
+  tokens_entrada integer not null default 0,
+  tokens_salida integer not null default 0,
+  creado timestamptz not null default now()
+);
+create index if not exists cm_uso_org_idx on public.cm_uso (org_id, creado);
+
+create table if not exists public.cm_bitacora (
+  id bigserial primary key,
+  org_id uuid,
+  actor text,
+  accion text not null,
+  detalle jsonb not null default '{}'::jsonb,
+  creado timestamptz not null default now()
+);
+
+-- ───────────── Helpers (security definer: evitan recursión de RLS) ─────────────
+create or replace function public.cm_raiz(p_org uuid) returns uuid
+language sql stable security definer set search_path = public as $$
+  with recursive sube as (
+    select id, padre_id from cm_orgs where id = p_org
+    union all
+    select o.id, o.padre_id from cm_orgs o join sube s on o.id = s.padre_id
+  )
+  select id from sube where padre_id is null limit 1
+$$;
+
+create or replace function public.cm_mis_orgs() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select org_id from cm_miembros where user_id = auth.uid() and activo
+$$;
+
+create or replace function public.cm_mi_empresa() returns uuid
+language sql stable security definer set search_path = public as $$
+  select cm_raiz(org_id) from cm_miembros
+  where user_id = auth.uid() and activo
+  order by (rol = 'admin_empresa') desc limit 1
+$$;
+
+create or replace function public.cm_es_admin_empresa() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from cm_miembros m join cm_orgs o on o.id = m.org_id
+    where m.user_id = auth.uid() and m.activo and m.rol = 'admin_empresa' and o.padre_id is null)
+$$;
+
+create or replace function public.cm_es_admin_de(p_org uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from cm_miembros m
+    where m.user_id = auth.uid() and m.activo and (
+      (m.rol = 'admin_empresa' and m.org_id = cm_raiz(p_org)) or
+      (m.rol = 'admin_org' and m.org_id = p_org)))
+$$;
+
+create or replace function public.cm_mi_rol(p_org uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+    when exists (select 1 from cm_miembros where user_id = auth.uid() and activo
+                 and rol = 'admin_empresa' and org_id = cm_raiz(p_org)) then 'admin_empresa'
+    else (select rol from cm_miembros where user_id = auth.uid() and activo and org_id = p_org)
+  end
+$$;
+
+create or replace function public.cm_log(p_org uuid, p_accion text, p_detalle jsonb) returns void
+language sql security definer set search_path = public as $$
+  insert into cm_bitacora (org_id, actor, accion, detalle)
+  values (p_org, coalesce((select email from auth.users where id = auth.uid()), 'sistema'), p_accion, coalesce(p_detalle, '{}'::jsonb))
+$$;
+
+create or replace function public.cm_consumo_mes(p_org uuid) returns bigint
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(tokens_entrada + tokens_salida), 0)::bigint from cm_uso
+  where org_id = p_org and creado >= date_trunc('month', now())
+$$;
+
+-- ───────────── RLS ─────────────
+alter table public.cm_orgs enable row level security;
+alter table public.cm_miembros enable row level security;
+alter table public.cm_invitaciones enable row level security;
+alter table public.cm_modelos enable row level security;
+alter table public.cm_conocimiento enable row level security;
+alter table public.cm_tareas enable row level security;
+alter table public.cm_uso enable row level security;
+alter table public.cm_bitacora enable row level security;
+
+-- Solo lectura para usuarios; toda escritura pasa por funciones.
+revoke insert, update, delete, truncate on public.cm_orgs, public.cm_miembros, public.cm_invitaciones,
+  public.cm_modelos, public.cm_conocimiento, public.cm_tareas, public.cm_uso, public.cm_bitacora from anon, authenticated;
+revoke all on public.cm_orgs, public.cm_miembros, public.cm_invitaciones, public.cm_modelos,
+  public.cm_conocimiento, public.cm_tareas, public.cm_uso, public.cm_bitacora from anon;
+grant select on public.cm_miembros, public.cm_invitaciones,
+  public.cm_conocimiento, public.cm_tareas, public.cm_uso, public.cm_bitacora to authenticated;
+-- Precios de costo y margen NO se leen directo (un cliente no debe ver el costo ni el margen):
+-- permiso por columna; lo demás sale por cm_admin_precios() y cm_facturacion().
+revoke select on public.cm_orgs, public.cm_modelos from authenticated;
+grant select (id, nombre, tipo, padre_id, modelo_orquestador, modelo_talacha, presupuesto_tokens_mes, creado)
+  on public.cm_orgs to authenticated;
+grant select (id, nombre, tipo, activo) on public.cm_modelos to authenticated;
+
+drop policy if exists cm_orgs_ver on public.cm_orgs;
+create policy cm_orgs_ver on public.cm_orgs for select to authenticated
+  using (id in (select cm_mis_orgs()) or id = cm_mi_empresa() or cm_es_admin_de(id));
+
+drop policy if exists cm_miembros_ver on public.cm_miembros;
+create policy cm_miembros_ver on public.cm_miembros for select to authenticated
+  using (user_id = auth.uid() or cm_es_admin_de(org_id));
+
+drop policy if exists cm_inv_ver on public.cm_invitaciones;
+create policy cm_inv_ver on public.cm_invitaciones for select to authenticated
+  using (cm_es_admin_de(org_id));
+
+drop policy if exists cm_modelos_ver on public.cm_modelos;
+create policy cm_modelos_ver on public.cm_modelos for select to authenticated using (true);
+
+-- Conocimiento: lo de alcance 'empresa' de mi empresa raíz + lo de alcance 'org' de MI org (o lo que administro).
+drop policy if exists cm_con_ver on public.cm_conocimiento;
+create policy cm_con_ver on public.cm_conocimiento for select to authenticated
+  using (
+    (alcance = 'empresa' and org_id = cm_mi_empresa())
+    or (alcance = 'org' and (org_id in (select cm_mis_orgs()) or cm_es_admin_de(org_id)))
+  );
+
+drop policy if exists cm_tareas_ver on public.cm_tareas;
+create policy cm_tareas_ver on public.cm_tareas for select to authenticated
+  using (org_id in (select cm_mis_orgs()) or cm_es_admin_de(org_id));
+
+drop policy if exists cm_uso_ver on public.cm_uso;
+create policy cm_uso_ver on public.cm_uso for select to authenticated
+  using (org_id in (select cm_mis_orgs()) or cm_es_admin_de(org_id));
+
+drop policy if exists cm_bit_ver on public.cm_bitacora;
+create policy cm_bit_ver on public.cm_bitacora for select to authenticated
+  using (org_id is not null and cm_es_admin_de(org_id));
+
+-- ───────────── Funciones de escritura ─────────────
+create or replace function public.cm_pedir(p_org uuid, p_pregunta text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_rol text; v_id uuid; v_pres bigint; v_cons bigint; v_preg text := btrim(coalesce(p_pregunta, ''));
+begin
+  v_rol := cm_mi_rol(p_org);
+  if v_rol is null or v_rol = 'lector' then raise exception 'Sin permiso para pedir tareas en esta organización'; end if;
+  if length(v_preg) = 0 or length(v_preg) > 400 then raise exception 'La pregunta debe tener entre 1 y 400 caracteres'; end if;
+  select presupuesto_tokens_mes into v_pres from cm_orgs where id = p_org;
+  v_cons := cm_consumo_mes(p_org);
+  if v_cons >= v_pres then
+    insert into cm_tareas (org_id, usuario_id, pregunta, estado, motivo, terminado)
+    values (p_org, auth.uid(), v_preg, 'rechazada', format('Presupuesto del mes agotado (%s de %s tokens)', v_cons, v_pres), now())
+    returning id into v_id;
+    perform cm_log(p_org, 'tarea_rechazada_presupuesto', jsonb_build_object('tarea', v_id, 'consumo', v_cons, 'presupuesto', v_pres));
+    return v_id;
+  end if;
+  insert into cm_tareas (org_id, usuario_id, pregunta) values (p_org, auth.uid(), v_preg) returning id into v_id;
+  perform cm_log(p_org, 'tarea_pedida', jsonb_build_object('tarea', v_id));
+  return v_id;
+end $$;
+
+create or replace function public.cm_invitar(p_correo text, p_org uuid, p_rol text) returns text
+language plpgsql security definer set search_path = public as $$
+declare v_uid uuid; v_correo text := lower(btrim(p_correo));
+begin
+  if not cm_es_admin_de(p_org) then raise exception 'Solo un admin de esta organización puede invitar'; end if;
+  if p_rol not in ('admin_empresa','admin_org','miembro','lector') then raise exception 'Rol inválido'; end if;
+  if p_rol = 'admin_empresa' and (not cm_es_admin_empresa() or cm_raiz(p_org) <> p_org) then
+    raise exception 'admin_empresa solo lo da un admin de la empresa, en la empresa raíz'; end if;
+  if v_correo !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Correo inválido'; end if;
+  select id into v_uid from auth.users where lower(email) = v_correo;
+  if v_uid is not null then
+    insert into cm_miembros (user_id, org_id, rol, nombre, correo)
+    values (v_uid, p_org, p_rol, split_part(v_correo, '@', 1), v_correo)
+    on conflict (user_id, org_id) do update set rol = excluded.rol, activo = true;
+    perform cm_log(p_org, 'miembro_agregado', jsonb_build_object('correo', v_correo, 'rol', p_rol));
+    return 'agregado';
+  end if;
+  insert into cm_invitaciones (correo, org_id, rol, invitado_por) values (v_correo, p_org, p_rol, auth.uid());
+  perform cm_log(p_org, 'invitacion', jsonb_build_object('correo', v_correo, 'rol', p_rol));
+  return 'invitado';
+end $$;
+
+-- Al registrarse: la invitación se vuelve membresía. Sin invitación, sin acceso.
+create or replace function public.cm_al_registrarse() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  for r in select * from cm_invitaciones where lower(correo) = lower(new.email) and not usada loop
+    insert into cm_miembros (user_id, org_id, rol, nombre, correo)
+    values (new.id, r.org_id, r.rol, split_part(new.email, '@', 1), lower(new.email))
+    on conflict (user_id, org_id) do update set rol = excluded.rol, activo = true;
+    update cm_invitaciones set usada = true where id = r.id;
+    insert into cm_bitacora (org_id, actor, accion, detalle)
+    values (r.org_id, lower(new.email), 'invitacion_usada', jsonb_build_object('rol', r.rol));
+  end loop;
+  return new;
+end $$;
+
+drop trigger if exists cm_al_registrarse on auth.users;
+create trigger cm_al_registrarse after insert on auth.users
+  for each row execute function public.cm_al_registrarse();
+
+create or replace function public.cm_cambiar_rol(p_user uuid, p_org uuid, p_rol text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not cm_es_admin_de(p_org) then raise exception 'Sin permiso'; end if;
+  if p_user = auth.uid() then raise exception 'No puedes cambiar tu propio rol'; end if;
+  if p_rol not in ('admin_empresa','admin_org','miembro','lector') then raise exception 'Rol inválido'; end if;
+  if p_rol = 'admin_empresa' and (not cm_es_admin_empresa() or cm_raiz(p_org) <> p_org) then raise exception 'Sin permiso para dar admin_empresa'; end if;
+  if not cm_es_admin_empresa() and exists (select 1 from cm_miembros where user_id = p_user and org_id = p_org and rol = 'admin_empresa') then
+    raise exception 'Sin permiso'; end if;
+  update cm_miembros set rol = p_rol where user_id = p_user and org_id = p_org;
+  if not found then raise exception 'Esa persona no es miembro de la organización'; end if;
+  perform cm_log(p_org, 'rol_cambiado', jsonb_build_object('user', p_user, 'rol', p_rol));
+end $$;
+
+create or replace function public.cm_activar(p_user uuid, p_org uuid, p_activo boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not cm_es_admin_de(p_org) then raise exception 'Sin permiso'; end if;
+  if p_user = auth.uid() then raise exception 'No puedes desactivarte a ti'; end if;
+  if not cm_es_admin_empresa() and exists (select 1 from cm_miembros where user_id = p_user and org_id = p_org and rol = 'admin_empresa') then
+    raise exception 'Sin permiso'; end if;
+  update cm_miembros set activo = p_activo where user_id = p_user and org_id = p_org;
+  if not found then raise exception 'Esa persona no es miembro de la organización'; end if;
+  perform cm_log(p_org, case when p_activo then 'miembro_activado' else 'miembro_desactivado' end, jsonb_build_object('user', p_user));
+end $$;
+
+create or replace function public.cm_config_org(p_org uuid, p_orquestador text, p_talacha text, p_presupuesto bigint, p_margen numeric) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not (cm_es_admin_empresa() and cm_raiz(p_org) = cm_mi_empresa()) then raise exception 'Solo el admin de la empresa configura modelos y presupuesto'; end if;
+  if not exists (select 1 from cm_modelos where id = p_orquestador and tipo = 'frontera' and activo) then raise exception 'El orquestador debe ser un modelo de frontera activo'; end if;
+  if not exists (select 1 from cm_modelos where id = p_talacha and activo) then raise exception 'Modelo de talacha desconocido'; end if;
+  if p_presupuesto is null or p_presupuesto < 0 or p_margen is null or p_margen < 0 or p_margen > 500 then raise exception 'Presupuesto o margen inválido'; end if;
+  update cm_orgs set modelo_orquestador = p_orquestador, modelo_talacha = p_talacha,
+    presupuesto_tokens_mes = p_presupuesto, margen_pct = p_margen where id = p_org;
+  perform cm_log(p_org, 'org_configurada', jsonb_build_object('orquestador', p_orquestador, 'talacha', p_talacha, 'presupuesto', p_presupuesto, 'margen', p_margen));
+end $$;
+
+create or replace function public.cm_precio_modelo(p_id text, p_entrada numeric, p_salida numeric) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not cm_es_admin_empresa() then raise exception 'Solo el admin de la empresa captura precios'; end if;
+  if (p_entrada is not null and p_entrada < 0) or (p_salida is not null and p_salida < 0) then raise exception 'Precio inválido'; end if;
+  update cm_modelos set precio_entrada_usd_1m = p_entrada, precio_salida_usd_1m = p_salida where id = p_id;
+  if not found then raise exception 'Modelo desconocido'; end if;
+  perform cm_log(cm_mi_empresa(), 'precio_capturado', jsonb_build_object('modelo', p_id, 'entrada', p_entrada, 'salida', p_salida));
+end $$;
+
+create or replace function public.cm_guardar_nota(p_org uuid, p_alcance text, p_titulo text, p_contenido text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid; v_org uuid := p_org;
+begin
+  if length(btrim(coalesce(p_titulo,''))) = 0 or length(p_titulo) > 120 then raise exception 'Título de 1 a 120 caracteres'; end if;
+  if length(btrim(coalesce(p_contenido,''))) = 0 or length(p_contenido) > 2000 then raise exception 'Contenido de 1 a 2000 caracteres'; end if;
+  if p_alcance = 'empresa' then
+    if not cm_es_admin_empresa() then raise exception 'Solo el admin de la empresa publica para toda la empresa'; end if;
+    v_org := cm_mi_empresa();
+  elsif p_alcance = 'org' then
+    if not cm_es_admin_de(p_org) then raise exception 'Solo un admin de esta organización agrega notas'; end if;
+  else raise exception 'Alcance inválido'; end if;
+  insert into cm_conocimiento (org_id, alcance, titulo, contenido, autor)
+  values (v_org, p_alcance, btrim(p_titulo), btrim(p_contenido), (select email from auth.users where id = auth.uid()))
+  returning id into v_id;
+  perform cm_log(v_org, 'nota_guardada', jsonb_build_object('nota', v_id, 'alcance', p_alcance));
+  return v_id;
+end $$;
+
+create or replace function public.cm_crear_cliente(p_nombre text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_raiz uuid := cm_mi_empresa(); v_id uuid; r cm_orgs;
+begin
+  if not cm_es_admin_empresa() then raise exception 'Solo el admin de la empresa crea clientes'; end if;
+  if length(btrim(coalesce(p_nombre,''))) = 0 or length(p_nombre) > 80 then raise exception 'Nombre de 1 a 80 caracteres'; end if;
+  select * into r from cm_orgs where id = v_raiz;
+  insert into cm_orgs (nombre, tipo, padre_id, modelo_orquestador, modelo_talacha, presupuesto_tokens_mes, margen_pct)
+  values (btrim(p_nombre), 'cliente', v_raiz, r.modelo_orquestador, r.modelo_talacha, 100000, r.margen_pct)
+  returning id into v_id;
+  perform cm_log(v_id, 'cliente_creado', jsonb_build_object('nombre', btrim(p_nombre)));
+  return v_id;
+end $$;
+
+-- Conteo total de notas de mi empresa (para «N visibles de M»). Solo un número.
+create or replace function public.cm_total_notas() returns bigint
+language sql stable security definer set search_path = public as $$
+  select count(*) from cm_conocimiento where cm_raiz(org_id) = cm_mi_empresa()
+$$;
+
+-- Consumo del mes por org (respeta lo que el usuario puede ver).
+drop function if exists public.cm_consumo_visible();
+create function public.cm_consumo_visible() returns table (org_id uuid, consumo bigint, margen_pct numeric)
+language sql stable security definer set search_path = public as $$
+  select o.id, cm_consumo_mes(o.id), case when cm_es_admin_empresa() then o.margen_pct end from cm_orgs o
+  where o.id in (select cm_mis_orgs()) or cm_es_admin_de(o.id)
+$$;
+
+-- Precios de costo: solo el admin de la empresa.
+create or replace function public.cm_admin_precios() returns table (id text, precio_entrada_usd_1m numeric, precio_salida_usd_1m numeric)
+language sql stable security definer set search_path = public as $$
+  select m.id, m.precio_entrada_usd_1m, m.precio_salida_usd_1m from cm_modelos m where cm_es_admin_empresa()
+$$;
+
+-- Facturación del mes por org y modelo. Costo y margen solo para admin_empresa; el cliente ve su precio final.
+-- Sin precio capturado = NULL (no se inventa nada).
+create or replace function public.cm_facturacion() returns table (
+  org_id uuid, modelo text, llamadas bigint, tokens_entrada bigint, tokens_salida bigint,
+  costo_usd numeric, precio_usd numeric, margen_pct numeric)
+language sql stable security definer set search_path = public as $$
+  select a.org_id, a.modelo, a.llamadas, a.te, a.ts,
+    case when cm_es_admin_empresa() then round(a.te * m.precio_entrada_usd_1m / 1e6 + a.ts * m.precio_salida_usd_1m / 1e6, 6) end,
+    round((a.te * m.precio_entrada_usd_1m / 1e6 + a.ts * m.precio_salida_usd_1m / 1e6) * (1 + o.margen_pct / 100), 6),
+    case when cm_es_admin_empresa() then o.margen_pct end
+  from (
+    select u.org_id, u.modelo, count(*)::bigint llamadas, sum(u.tokens_entrada)::bigint te, sum(u.tokens_salida)::bigint ts
+    from cm_uso u
+    where u.creado >= date_trunc('month', now())
+      and (u.org_id in (select cm_mis_orgs()) or cm_es_admin_de(u.org_id))
+    group by u.org_id, u.modelo) a
+  join cm_orgs o on o.id = a.org_id
+  left join cm_modelos m on m.id = a.modelo
+$$;
+
+-- Público: SOLO conteos.
+create or replace function public.cm_resumen_publico() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'orgs', (select count(*) from cm_orgs),
+    'clientes', (select count(*) from cm_orgs where tipo = 'cliente'),
+    'usuarios', (select count(distinct user_id) from cm_miembros where activo),
+    'notas', (select count(*) from cm_conocimiento),
+    'tareas', (select count(*) from cm_tareas),
+    'tareas_listas', (select count(*) from cm_tareas where estado = 'lista'),
+    'tokens_frontera', (select coalesce(sum(u.tokens_entrada + u.tokens_salida), 0) from cm_uso u join cm_modelos m on m.id = u.modelo where m.tipo = 'frontera'),
+    'tokens_abiertos', (select coalesce(sum(u.tokens_entrada + u.tokens_salida), 0) from cm_uso u join cm_modelos m on m.id = u.modelo where m.tipo = 'abierto')
+  )
+$$;
+
+-- Permisos de ejecución
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'cm_raiz(uuid)','cm_mis_orgs()','cm_mi_empresa()','cm_es_admin_empresa()','cm_es_admin_de(uuid)','cm_mi_rol(uuid)',
+    'cm_log(uuid,text,jsonb)','cm_consumo_mes(uuid)','cm_pedir(uuid,text)','cm_invitar(text,uuid,text)',
+    'cm_cambiar_rol(uuid,uuid,text)','cm_activar(uuid,uuid,boolean)','cm_config_org(uuid,text,text,bigint,numeric)',
+    'cm_precio_modelo(text,numeric,numeric)','cm_guardar_nota(uuid,text,text,text)','cm_crear_cliente(text)',
+    'cm_total_notas()','cm_consumo_visible()','cm_resumen_publico()','cm_al_registrarse()',
+    'cm_admin_precios()','cm_facturacion()']
+  loop
+    execute format('revoke all on function public.%s from public, anon', f);
+  end loop;
+  foreach f in array array[
+    'cm_raiz(uuid)','cm_mis_orgs()','cm_mi_empresa()','cm_es_admin_empresa()','cm_es_admin_de(uuid)','cm_mi_rol(uuid)',
+    'cm_pedir(uuid,text)','cm_invitar(text,uuid,text)',
+    'cm_cambiar_rol(uuid,uuid,text)','cm_activar(uuid,uuid,boolean)','cm_config_org(uuid,text,text,bigint,numeric)',
+    'cm_precio_modelo(text,numeric,numeric)','cm_guardar_nota(uuid,text,text,text)','cm_crear_cliente(text)',
+    'cm_total_notas()','cm_consumo_visible()','cm_resumen_publico()','cm_admin_precios()','cm_facturacion()']
+  loop
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
+revoke execute on function public.cm_log(uuid,text,jsonb) from authenticated;
+grant execute on function public.cm_resumen_publico() to anon;
+
+-- Realtime
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'cm_tareas') then
+    alter publication supabase_realtime add table public.cm_tareas; end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'cm_uso') then
+    alter publication supabase_realtime add table public.cm_uso; end if;
+end $$;
