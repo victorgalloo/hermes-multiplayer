@@ -135,6 +135,7 @@ sequenceDiagram
   Base-->>Vivo: Cambio en cm_tareas
   Vivo-->>Sitio: La tarea aparece en la lista
   Trabajador->>Base: Toma la tarea en fila más vieja
+  Trabajador->>Base: Revisa tope por hora, presupuesto y modelos
   Trabajador->>Base: Junta las notas permitidas para esa organización
   Trabajador->>Claude: Pide un plan de 1 a 3 subtareas
   Claude-->>Trabajador: Plan y tokens usados
@@ -158,8 +159,33 @@ Lo que hace la base antes de aceptar la tarea (`supabase/schema.sql`, función `
   «Presupuesto del mes agotado» y queda renglón en la bitácora. No se llama a ningún modelo.
 - Una tarea pasa por estos estados: `en_fila` → `trabajando` → `lista`, o `rechazada` con su motivo.
 
-Los pasos 7 a 17 son del trabajador (`worker/worker.py`). **Planeado:** al escribir esta versión el trabajador
-todavía no está en el repo; ver la sección 9.
+Lo que hace el trabajador con cada tarea (`worker/worker.py`):
+
+1. **La toma.** Cada 2 segundos busca la tarea `en_fila` más vieja y la marca `trabajando`. El cambio solo procede
+   si la tarea seguía en fila, así dos trabajadores no agarran la misma.
+2. **Revisa tres candados.** Tope de 40 tareas por hora en toda la plataforma; presupuesto del mes de la
+   organización (se revisa otra vez, además de la revisión de `cm_pedir`); y que la organización tenga un
+   orquestador de tipo `frontera` y un modelo de talacha activos. Si alguno falla, la tarea queda `rechazada` con
+   su motivo.
+3. **Junta el conocimiento permitido.** Solo pide dos cosas a la base: las notas de alcance `empresa` de la empresa
+   raíz y las notas de alcance `org` de la organización de la tarea. De ahí escoge hasta 3 por coincidencia de
+   palabras con la pregunta; si ninguna coincide, toma las 2 primeras.
+4. **Claude arma el plan**: de 1 a 3 subtareas. Claude solo ve los títulos de las notas, no su contenido.
+5. **El modelo abierto de esa organización resuelve cada subtarea**, con el contenido de las notas y la orden de no
+   inventar: si el dato no está, contesta «No está en las notas».
+6. **Claude redacta la respuesta final** con los resultados.
+7. **Después de cada llamada** guarda un renglón en `cm_uso` con los tokens que reportó Bedrock y actualiza el
+   `plan` de la tarea, para que cada paso se vea en pantalla en cuanto termina.
+8. **Cierra** la tarea como `lista` y deja en la bitácora el total de tokens, los dos modelos y el número de pasos.
+
+Cada llamada va por la API `converse` de Bedrock en la región `us-east-1`, con un máximo de 400 tokens de
+respuesta. Si algo truena, la tarea queda `rechazada` con un motivo legible y el detalle técnico se queda en el
+registro del trabajador, no en pantalla. Al arrancar, el trabajador rechaza las tareas que llevaban más de 5
+minutos en `trabajando` (se quedaron colgadas en un reinicio).
+
+En la pantalla (`app.js`): la lista de tareas se suscribe a los cambios de `cm_tareas` y `cm_uso` por Realtime.
+Como red de seguridad, si Realtime no conecta o hay tareas en curso, también consulta cada 4 segundos. Cada paso
+muestra qué modelo lo hizo, sus tokens de entrada y de salida, y un «Ver qué hizo».
 
 ## 5. Modelo de datos
 
@@ -293,9 +319,11 @@ Cómo está hecho (todo en `supabase/schema.sql`):
 7. **Bitácora.** Cada función de escritura deja un renglón en `cm_bitacora` con quién, qué y cuándo. Acciones que
    se registran: `tarea_pedida`, `tarea_rechazada_presupuesto`, `invitacion`, `invitacion_usada`,
    `miembro_agregado`, `rol_cambiado`, `miembro_activado`, `miembro_desactivado`, `org_configurada`,
-   `precio_capturado`, `nota_guardada`, `cliente_creado`. Los usuarios no pueden escribir ni borrar la bitácora;
+   `precio_capturado`, `nota_guardada`, `cliente_creado`; y las del trabajador, `tarea_lista` y `tarea_rechazada`. Los usuarios no pueden escribir ni borrar la bitácora;
    solo la leen los administradores de cada organización.
-8. **Lo público son solo conteos.** `cm_resumen_publico` es lo único que puede llamar alguien sin sesión y
+8. **El trabajador es la excepción vigilada.** Usa la llave de servicio, que se salta RLS, y por eso vive solo en
+   el servidor y nunca en el repo ni en el navegador. Él mismo acota qué notas pide (paso 3 de la sección 4).
+9. **Lo público son solo conteos.** `cm_resumen_publico` es lo único que puede llamar alguien sin sesión y
    regresa números (organizaciones, clientes, usuarios, notas, tareas, tokens por tipo de modelo): ningún nombre
    ni texto.
 
@@ -346,8 +374,7 @@ Reglas:
 | Datos ficticios de la demo | Existe | `supabase/seed.sql` |
 | Instalación y prueba de gobierno de datos | Existe | `setup.sh` |
 | Pantalla: tareas en vivo, conocimiento y administración | Existe | `index.html`, `app.js`, `admin.js`, `styles.css`, `config.js` |
-| Trabajador que llama a los modelos y mide tokens | **Planeado** al escribir esta versión | `worker/worker.py` |
-| Límite de 40 tareas por hora en el trabajador | **Planeado** | `worker/worker.py` |
+| Trabajador que llama a los modelos, mide tokens y aplica el tope de 40 tareas por hora | Existe | `worker/worker.py` |
 
 Esta tabla se actualiza cuando el código cambia. Si una pieza dice «planeado», lo que se describe de ella en las
 secciones anteriores viene del diseño, no de código que se pueda leer aquí.
