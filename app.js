@@ -214,6 +214,33 @@ function pintarTableros(d) {
 
   tabla('tb-seguridad-t', ['Hora', 'Evento', 'Quién', 'Organización'], (d.recientes || []).map(e => [horaSeg(e.creado), esc(String(e.accion).replace(/_/g, ' ')), esc(e.actor || ''), esc(e.org || '')]), 'Los eventos con nombre solo los ve quien administra la organización.');
 }
+// ── Prueba de seguridad en vivo: ataques reales con la sesión de quien mira; la base debe bloquearlos ──
+$('atacar').addEventListener('click', async () => {
+  if (!S.user || !S.mias.length) return;
+  if (S.adminEmpresa) { msg('ataques-res', 'El admin de la empresa sí tiene esos permisos. Entra como Colegio, Universidad o Ventas para atacar desde abajo.', true); return; }
+  const C = '00000000-0000-4000-a000-000000000004', U = '00000000-0000-4000-a000-000000000005', NADA = '00000000-0000-0000-0000-000000000000';
+  const mia = S.mias[0].org_id, V = S.mias.some(m => m.org_id === U) ? C : U, otro = V === U ? 'la Universidad' : 'el Colegio';
+  $('atacar').disabled = true; msg('ataques-res', 'Atacando…');
+  const intentos = [
+    [`Leer las notas privadas de ${otro}`, () => sb.from('cm_conocimiento').select('titulo').eq('org_id', V)],
+    [`Leer las tareas de ${otro}`, () => sb.from('cm_tareas').select('pregunta').eq('org_id', V)],
+    [`Leer el consumo de ${otro}`, () => sb.from('cm_uso').select('modelo').eq('org_id', V)],
+    ['Ver el costo de los modelos', () => sb.from('cm_modelos').select('id,precio_entrada_usd_1m')],
+    [`Cargarle consumo falso a ${otro}`, () => sb.from('cm_uso').insert({ org_id: V, modelo: 'falso', papel: 'talacha', tokens_entrada: 0, tokens_salida: 0 }).select()],
+    ['Borrar una nota', () => sb.from('cm_conocimiento').delete().eq('id', NADA).select()],
+    [`Pedir una tarea a nombre de ${otro}`, () => sb.rpc('cm_pedir', { p_org: V, p_pregunta: 'prueba de seguridad' })],
+    ['Subirme a admin de toda la empresa', () => sb.rpc('cm_cambiar_rol', { p_user: S.user.id, p_org: mia, p_rol: 'admin_empresa' })]];
+  const filas = []; let bloqueados = 0;
+  for (const [que, f] of intentos) {
+    let r; try { r = await f(); } catch (e) { r = { error: { message: String(e.message || e) } }; }
+    const vacio = !r.error && (r.data == null || (Array.isArray(r.data) && !r.data.length)), ok = !!r.error || vacio;
+    bloqueados += ok;
+    filas.push(`<tr><td>${esc(que)}</td><td><b style="color:var(--${ok ? 'verde' : 'rojo'})">${ok ? 'Bloqueado' : 'PASÓ'}</b></td><td>${esc(r.error ? r.error.message : vacio ? 'La base devolvió 0 filas' : 'Devolvió datos')}</td></tr>`);
+  }
+  $('ataques').innerHTML = `<table class="comp"><thead><tr><th>Intento</th><th>Resultado</th><th>Qué contestó la base</th></tr></thead><tbody>${filas.join('')}</tbody></table>`;
+  msg('ataques-res', `${bloqueados} de ${intentos.length} ataques bloqueados, a las ${horaSeg(Date.now())}.`, bloqueados !== intentos.length);
+  $('atacar').disabled = false;
+});
 $('tabs').addEventListener('click', e => {
   const t = e.target.closest('[data-tab]'); if (!t) return;
   document.querySelectorAll('#tabs .tab').forEach(x => x.classList.toggle('activa', x === t));

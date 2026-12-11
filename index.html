@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://victorgalloo.github.io/hermes-multiplayer/">
 <meta name="theme-color" content="#0f1512">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1512'/%3E%3Ccircle cx='32' cy='22' r='9' fill='%233ecf8e'/%3E%3Ccircle cx='16' cy='44' r='7' fill='%237fe3b5'/%3E%3Ccircle cx='32' cy='48' r='7' fill='%237fe3b5'/%3E%3Ccircle cx='48' cy='44' r='7' fill='%237fe3b5'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2004">
+<link rel="stylesheet" href="styles.css?v=2016">
 </head>
 <body>
 <header>
@@ -107,6 +107,20 @@
     <div class="pane" data-pane="seguridad" hidden>
       <p class="peq">Una sola puerta en lugar de licencias sueltas: todo pasa por Supabase, con permisos, registro y datos personales fuera de los modelos.</p>
       <ul id="seguridad" class="seg"></ul>
+      <h3>Prueba de seguridad en vivo</h3>
+      <p class="peq">Ataca la base con tu propia sesión: intenta leer y tocar lo de otro cliente, ver costos y subirte de rol. Cada intento debe salir bloqueado.</p>
+      <button type="button" id="atacar" class="sec">Atacar ahora</button>
+      <p id="ataques-res" class="msg"></p>
+      <div id="ataques" class="tabla"></div>
+      <h3>Por qué es mejor que tener a cada quien con su licencia</h3>
+      <div class="tabla"><table class="comp"><thead><tr><th></th><th>Licencias sueltas</th><th>Hermes Multiplayer</th></tr></thead><tbody>
+        <tr><td>Datos del cliente</td><td>En la cuenta personal de cada quien</td><td>En una sola base, con permisos por organización</td></tr>
+        <tr><td>Datos personales</td><td>Viajan tal cual al proveedor</td><td>Se ocultan antes de llegar al modelo</td></tr>
+        <tr><td>Cuando alguien se va</td><td>Se lleva su historial</td><td>Se desactiva su acceso; el historial se queda</td></tr>
+        <tr><td>Quién preguntó qué</td><td>No se sabe</td><td>Bitácora y una fila por cada llamada</td></tr>
+        <tr><td>Lo que aprende uno</td><td>Se queda en su chat</td><td>Lo usa todo el equipo</td></tr>
+        <tr><td>Gasto</td><td>Una licencia por persona, sin detalle</td><td>Tokens medidos por cliente, con tope</td></tr>
+      </tbody></table></div>
       <h3>Últimos eventos</h3>
       <div id="tb-seguridad-t" class="tabla"></div>
       <p class="peq"><a href="https://github.com/victorgalloo/hermes-multiplayer/blob/main/docs/SEGURIDAD.md">Riesgos que cubre y lo que falta</a></p>
@@ -165,8 +179,8 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2004"></script>
-<script src="admin.js?v=2004"></script>
-<script src="app.js?v=2004"></script>
+<script src="config.js?v=2016"></script>
+<script src="admin.js?v=2016"></script>
+<script src="app.js?v=2016"></script>
 </body>
 </html>

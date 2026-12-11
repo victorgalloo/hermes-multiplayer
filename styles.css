@@ -41,6 +41,7 @@ details > summary { cursor:pointer; padding:10px 0; color:var(--verde); }
 @keyframes llega { from { background:#1f5a3f; transform:translateY(-8px); } to { background:#121a16; transform:none; } }
 @media (prefers-reduced-motion: reduce) { .nota.nueva { animation:none; } }
 .seg { margin:8px 0; padding-left:18px; font-size:.92rem; } .seg li { margin:6px 0; } .seg b { color:var(--verde); }
+table.comp th, table.comp td { text-align:left; white-space:normal; vertical-align:top; }
 .tabs { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
 .tab { background:transparent; color:var(--suave); border:1px solid var(--borde); padding:8px 12px; min-height:40px; font-size:.88rem; }
 .tab.activa { background:var(--verde); color:#06281a; border-color:var(--verde); }
