@@ -140,25 +140,6 @@ table.comp th, table.comp td { text-align:left; white-space:normal; vertical-ali
 .barra i { display:block; height:100%; width:0; background:var(--verde); transition:width .4s var(--salida); }
 .barra i.alto { background:var(--nieve); }
 .fila .controles { display:grid; grid-template-columns:1fr auto; gap:8px; margin-top:8px; align-items:center; }
-<<<<<<< Updated upstream
-.bit { font-size:.8rem; border-bottom:1px solid var(--borde); padding:6px 0; color:var(--suave); word-break:break-word; }
-.bit b { color:var(--texto); }
-footer { color:var(--suave); font-size:.84rem; padding:24px 16px 40px; text-align:center; }
-@media (min-width:560px) { .contadores { grid-template-columns:repeat(4,1fr); } .botones { grid-template-columns:1fr 1fr; } form.enlinea { grid-template-columns:1fr auto; } form.enlinea button { margin:0; width:auto; } }
-
-/* Portada interactiva */
-.chips { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
-button.chipb { background:transparent; color:var(--texto); border:1px solid var(--borde); border-radius:999px; padding:8px 14px; min-height:44px; font-weight:500; text-align:left; }
-button.chipb.act { background:var(--verde); border-color:var(--verde); color:#06281a; font-weight:700; }
-#j-preguntas button.chipb { border-color:var(--verde); }
-#juega h3 { margin:18px 0 6px; font-size:1rem; }
-.fila-sala { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:8px 0; border-top:1px solid var(--borde); font-size:.9rem; }
-.fila-sala span { color:var(--suave); } .fila-sala .punto { flex:none; }
-.fila-sala .cuando { margin-left:auto; font-variant-numeric:tabular-nums; }
-.fila-sala.lista .punto { background:var(--verde); } .fila-sala.rechazada .punto { background:var(--rojo); }
-.fila-sala.trabajando .punto, .fila-sala.en_fila .punto { animation:late 1s ease-in-out infinite; }
-@keyframes late { 50% { opacity:.25; } }
-=======
 .bit { font-size:12px; border-bottom:1px solid var(--carbon); padding:8px 0; color:var(--humo); word-break:break-word; }
 .bit b { color:var(--nieve); }
 
@@ -183,4 +164,19 @@ footer p { margin:8px 0; }
   #admin { display:grid; grid-template-columns:1fr 1fr; gap:24px; align-items:start; }
   #admin article:nth-child(3) { grid-column:1 / -1; }
 }
->>>>>>> Stashed changes
+
+/* Portada interactiva */
+#juega { text-align:left; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
+button.chipb { background:transparent; color:var(--nieve); border-color:var(--pizarra); font-weight:400; text-align:left; }
+button.chipb:hover { border-color:var(--grafito); background:rgba(255,255,255,.04); }
+button.chipb.act { color:var(--verde); border-color:var(--bosque); background:transparent; }
+#j-preguntas button.chipb { border-color:var(--bosque); }
+#juega h3 { margin:24px 0 8px; font-size:16px; }
+.fila-sala { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; padding:8px 0; border-top:1px solid var(--carbon); font-size:14px; }
+.fila-sala span { color:var(--plata); } .fila-sala .punto { flex:none; }
+.fila-sala .cuando { margin-left:auto; color:var(--humo); font-variant-numeric:tabular-nums; }
+.fila-sala.lista .punto { background:var(--verde); } .fila-sala.rechazada .punto { background:var(--nieve); }
+.fila-sala.trabajando .punto, .fila-sala.en_fila .punto { animation:late 1s ease-in-out infinite; }
+@keyframes late { 50% { opacity:.25; } }
+@media (prefers-reduced-motion: reduce) { .fila-sala .punto { animation:none !important; } }
