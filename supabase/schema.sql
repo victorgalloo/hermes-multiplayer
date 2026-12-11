@@ -119,13 +119,6 @@ language sql stable security definer set search_path = public as $$
     where m.user_id = auth.uid() and m.activo and m.rol = 'admin_empresa' and o.padre_id is null)
 $$;
 
--- Cuentas de demo pública (su contraseña está en config.js): pueden ver todo lo de su rol, pero no cambian
--- usuarios, invitaciones ni presupuestos, para que un visitante no le descomponga la demo a los demás.
-create or replace function public.cm_es_demo() returns boolean
-language sql stable set search_path = public as $$
-  select coalesce(lower(auth.jwt() ->> 'email') like '%@demo.constanza.app', false)
-$$;
-
 create or replace function public.cm_es_admin_de(p_org uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
@@ -242,7 +235,6 @@ language plpgsql security definer set search_path = public as $$
 declare v_uid uuid; v_correo text := lower(btrim(p_correo));
 begin
   if not cm_es_admin_de(p_org) then raise exception 'Solo un admin de esta organización puede invitar'; end if;
-  if cm_es_demo() then raise exception 'Cuenta de demo pública: aquí no se cambian usuarios ni presupuestos. Con una cuenta propia de admin, sí.'; end if;
   if p_rol not in ('admin_empresa','admin_org','miembro','lector') then raise exception 'Rol inválido'; end if;
   if p_rol = 'admin_empresa' and (not cm_es_admin_empresa() or cm_raiz(p_org) <> p_org) then
     raise exception 'admin_empresa solo lo da un admin de la empresa, en la empresa raíz'; end if;
@@ -284,7 +276,6 @@ create or replace function public.cm_cambiar_rol(p_user uuid, p_org uuid, p_rol 
 language plpgsql security definer set search_path = public as $$
 begin
   if not cm_es_admin_de(p_org) then raise exception 'Sin permiso'; end if;
-  if cm_es_demo() then raise exception 'Cuenta de demo pública: aquí no se cambian usuarios ni presupuestos. Con una cuenta propia de admin, sí.'; end if;
   if p_user = auth.uid() then raise exception 'No puedes cambiar tu propio rol'; end if;
   if p_rol not in ('admin_empresa','admin_org','miembro','lector') then raise exception 'Rol inválido'; end if;
   if p_rol = 'admin_empresa' and (not cm_es_admin_empresa() or cm_raiz(p_org) <> p_org) then raise exception 'Sin permiso para dar admin_empresa'; end if;
@@ -299,7 +290,6 @@ create or replace function public.cm_activar(p_user uuid, p_org uuid, p_activo b
 language plpgsql security definer set search_path = public as $$
 begin
   if not cm_es_admin_de(p_org) then raise exception 'Sin permiso'; end if;
-  if cm_es_demo() then raise exception 'Cuenta de demo pública: aquí no se cambian usuarios ni presupuestos. Con una cuenta propia de admin, sí.'; end if;
   if p_user = auth.uid() then raise exception 'No puedes desactivarte a ti'; end if;
   if not cm_es_admin_empresa() and exists (select 1 from cm_miembros where user_id = p_user and org_id = p_org and rol = 'admin_empresa') then
     raise exception 'Sin permiso'; end if;
@@ -312,7 +302,6 @@ create or replace function public.cm_config_org(p_org uuid, p_orquestador text, 
 language plpgsql security definer set search_path = public as $$
 begin
   if not (cm_es_admin_empresa() and cm_raiz(p_org) = cm_mi_empresa()) then raise exception 'Solo el admin de la empresa configura modelos y presupuesto'; end if;
-  if cm_es_demo() then raise exception 'Cuenta de demo pública: aquí no se cambian usuarios ni presupuestos. Con una cuenta propia de admin, sí.'; end if;
   if not exists (select 1 from cm_modelos where id = p_orquestador and tipo = 'frontera' and activo) then raise exception 'El orquestador debe ser un modelo de frontera activo'; end if;
   if not exists (select 1 from cm_modelos where id = p_talacha and activo) then raise exception 'Modelo de talacha desconocido'; end if;
   if p_presupuesto is null or p_presupuesto < 0 or p_margen is null or p_margen < 0 or p_margen > 500 then raise exception 'Presupuesto o margen inválido'; end if;
@@ -447,8 +436,6 @@ revoke execute on function public.cm_log(uuid,text,jsonb) from authenticated;
 -- El consumo del mes de una organización solo lo leen las funciones internas y el trabajador:
 -- sin esto, un cliente con sesión podía pedir el total de tokens de otra organización.
 revoke execute on function public.cm_consumo_mes(uuid) from authenticated;
-revoke all on function public.cm_es_demo() from public, anon;
-grant execute on function public.cm_es_demo() to authenticated;
 grant execute on function public.cm_resumen_publico() to anon;
 
 -- Analítica de modelos: latencia de cada llamada y si también quedó registrada en PostHog LLM Analytics.
