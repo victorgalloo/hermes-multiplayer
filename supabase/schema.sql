@@ -590,3 +590,19 @@ begin
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'cm_conocimiento') then
     alter publication supabase_realtime add table public.cm_conocimiento; end if;
 end $$;
+
+-- Actividad pública de la sala (portada sin sesión): solo tipo de equipo, estado, tokens y hace cuánto.
+-- Sin nombres de organización, sin preguntas y sin respuestas.
+create or replace function public.cm_actividad_publica() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object('tipo', x.tipo, 'estado', x.estado, 'hace_s', x.hace_s,
+    'tokens', x.tokens, 'modelos', x.modelos) order by x.creado desc), '[]'::json)
+  from (
+    select t.creado, o.tipo, t.estado, greatest(extract(epoch from (now() - t.creado))::int, 0) as hace_s,
+      (select coalesce(sum(u.tokens_entrada + u.tokens_salida), 0) from cm_uso u where u.tarea_id = t.id) as tokens,
+      (select count(distinct u.modelo) from cm_uso u where u.tarea_id = t.id) as modelos
+    from cm_tareas t join cm_orgs o on o.id = t.org_id
+    order by t.creado desc limit 6) x
+$$;
+revoke all on function public.cm_actividad_publica() from public;
+grant execute on function public.cm_actividad_publica() to anon, authenticated;

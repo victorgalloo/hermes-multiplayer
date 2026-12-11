@@ -46,6 +46,33 @@ $('demos').addEventListener('click', e => { const b = e.target.closest('[data-de
 $('f-entrar').addEventListener('submit', e => { e.preventDefault(); entrar($('en-correo').value.trim(), $('en-pass').value, (e.submitter || {}).dataset?.accion === 'registrar'); });
 if (C.repo) $('liga-repo').href = C.repo;
 
+// ── Portada interactiva: elegir equipo, tocar una pregunta y entrar ya pidiendo; y la sala en vivo (solo conteos) ──
+const JUEGA = (C.demos || []).map((d, i) => ({ i, d })).filter(x => !/admin/i.test(x.d.correo));
+const SUGERIDAS = ['¿Cuál es el horario de atención?', '¿Qué documentos necesito para inscribirme?', 'Resume en 3 puntos lo que sabe la empresa'];
+let equipo = (JUEGA.find(x => /colegio/i.test(x.d.correo)) || JUEGA[0] || {}).i;
+const pintaEquipos = () => { $('j-equipos').innerHTML = JUEGA.map(x => `<button type="button" class="chipb${x.i === equipo ? ' act' : ''}" data-eq="${x.i}" aria-pressed="${x.i === equipo}">${esc(x.d.etiqueta)}</button>`).join(''); };
+pintaEquipos();
+$('j-preguntas').innerHTML = SUGERIDAS.map((q, n) => `<button type="button" class="chipb" data-q="${n}">${esc(q)}</button>`).join('');
+function jugar(texto) {
+  texto = (texto || '').trim();
+  if (!texto || equipo == null) return;
+  try { sessionStorage.setItem('cm_pendiente', texto.slice(0, 400)); } catch (e) {}
+  entrar(C.demos[equipo].correo, C.demoPass, false);
+}
+$('j-equipos').addEventListener('click', e => { const b = e.target.closest('[data-eq]'); if (b) { equipo = Number(b.dataset.eq); pintaEquipos(); } });
+$('j-preguntas').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) jugar(SUGERIDAS[b.dataset.q]); });
+$('f-juega').addEventListener('submit', e => { e.preventDefault(); jugar($('j-texto').value); });
+const TIPO = { cliente: 'Un cliente', area: 'Un área interna', empresa: 'La empresa' };
+const ESTADO = { en_fila: 'en fila', trabajando: 'trabajando…', lista: 'lista', rechazada: 'rechazada' };
+const hace = s => s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.floor(s / 60)} min` : `hace ${Math.floor(s / 3600)} h`;
+async function sala() {
+  if (S.user) return;
+  const { data, error } = await sb.rpc('cm_actividad_publica');
+  if (error || !Array.isArray(data)) return;
+  $('sala').innerHTML = data.length ? data.map(t => `<div class="fila-sala ${t.estado}"><span class="punto"></span><b>${TIPO[t.tipo] || 'Un equipo'}</b><span>${ESTADO[t.estado] || esc(t.estado)}</span><span>${num(t.tokens)} tokens${t.modelos ? ' · ' + t.modelos + (t.modelos == 1 ? ' modelo' : ' modelos') : ''}</span><span class="cuando">${hace(t.hace_s)}</span></div>`).join('')
+    : '<p class="peq">Todavía nadie pide nada. Sé el primero.</p>';
+}
+
 // ── Con sesión ──
 async function sesion(user) {
   S.user = user;
@@ -55,9 +82,13 @@ async function sesion(user) {
   ['viendo', 'tareas', 'notas', 'orgs', 'precios', 'usuarios', 'invitaciones', 'factura', 'bitacora'].forEach(id => { $(id).innerHTML = ''; });
   ['msg-pedir', 'msg-nota', 'msg-orgs', 'msg-precios', 'msg-usuarios'].forEach(id => msg(id, ''));
   S._tj = ''; S.tareas = []; S.factura = []; S.consumo = {}; S.mias = [];
-  if (!user) return contadores();
+  if (!user) { sala(); return contadores(); }
   await cargarTodo();
   suscribir();
+  // Si venía de la portada con una pregunta, se pide sola en cuanto entra.
+  let pend = null;
+  try { pend = sessionStorage.getItem('cm_pendiente'); sessionStorage.removeItem('cm_pendiente'); } catch (e) {}
+  if (pend && S.pideEn.length) { $('pedir-texto').value = pend; $('f-pedir').requestSubmit(); $('f-pedir').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
 const cargarTodo = S.recargar = async () => {
   const [mi, orgs, mods, notas, total] = await Promise.all([
@@ -302,6 +333,7 @@ sb.auth.onAuthStateChange((ev, ses) => {
   if ((u && u.id) === (S.user && S.user.id)) return;
   setTimeout(() => sesion(u), 0);
 });
-contadores();
+contadores(); sala();
 setInterval(contadores, 5000);
+setInterval(sala, 3000);
 })();

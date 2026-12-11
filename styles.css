@@ -79,3 +79,16 @@ th { color:var(--suave); font-weight:600; }
 .bit b { color:var(--texto); }
 footer { color:var(--suave); font-size:.84rem; padding:24px 16px 40px; text-align:center; }
 @media (min-width:560px) { .contadores { grid-template-columns:repeat(4,1fr); } .botones { grid-template-columns:1fr 1fr; } form.enlinea { grid-template-columns:1fr auto; } form.enlinea button { margin:0; width:auto; } }
+
+/* Portada interactiva */
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+button.chipb { background:transparent; color:var(--texto); border:1px solid var(--borde); border-radius:999px; padding:8px 14px; min-height:44px; font-weight:500; text-align:left; }
+button.chipb.act { background:var(--verde); border-color:var(--verde); color:#06281a; font-weight:700; }
+#j-preguntas button.chipb { border-color:var(--verde); }
+#juega h3 { margin:18px 0 6px; font-size:1rem; }
+.fila-sala { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:8px 0; border-top:1px solid var(--borde); font-size:.9rem; }
+.fila-sala span { color:var(--suave); } .fila-sala .punto { flex:none; }
+.fila-sala .cuando { margin-left:auto; font-variant-numeric:tabular-nums; }
+.fila-sala.lista .punto { background:var(--verde); } .fila-sala.rechazada .punto { background:var(--rojo); }
+.fila-sala.trabajando .punto, .fila-sala.en_fila .punto { animation:late 1s ease-in-out infinite; }
+@keyframes late { 50% { opacity:.25; } }

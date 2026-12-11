@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://victorgalloo.github.io/hermes-multiplayer/">
 <meta name="theme-color" content="#0f1512">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1512'/%3E%3Ccircle cx='32' cy='22' r='9' fill='%233ecf8e'/%3E%3Ccircle cx='16' cy='44' r='7' fill='%237fe3b5'/%3E%3Ccircle cx='32' cy='48' r='7' fill='%237fe3b5'/%3E%3Ccircle cx='48' cy='44' r='7' fill='%237fe3b5'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2018">
+<link rel="stylesheet" href="styles.css?v=2027">
 </head>
 <body>
 <header>
@@ -24,7 +24,20 @@
 <section id="publico">
   <div id="contadores" class="contadores" aria-live="polite"></div>
   <p class="peq">Contadores reales de la base, cada 5 segundos. Sin sesión solo se ven conteos.</p>
-  <h2>Entra como:</h2>
+  <article id="juega">
+    <h2>Pruébalo ahora, sin registrarte</h2>
+    <p class="peq">Elige equipo, toca una pregunta y mira a Claude repartir el trabajo y medir los tokens en vivo.</p>
+    <div id="j-equipos" class="chips" role="group" aria-label="Equipo"></div>
+    <div id="j-preguntas" class="chips" role="group" aria-label="Preguntas sugeridas"></div>
+    <form id="f-juega" class="enlinea">
+      <input id="j-texto" maxlength="400" placeholder="O escribe tu pregunta" aria-label="Tu pregunta" required>
+      <button type="submit">Preguntar</button>
+    </form>
+    <h3>La sala en vivo</h3>
+    <div id="sala" aria-live="polite"></div>
+    <p class="peq">Las últimas tareas de todos los equipos. Aquí solo se ve tipo de equipo, estado y tokens: los textos son de cada equipo.</p>
+  </article>
+  <h2>O entra a ver todo como:</h2>
   <div id="demos" class="botones"></div>
   <details>
     <summary>¿Te invitaron? Entra o regístrate con tu correo</summary>
@@ -179,8 +192,8 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2018"></script>
-<script src="admin.js?v=2018"></script>
-<script src="app.js?v=2018"></script>
+<script src="config.js?v=2027"></script>
+<script src="admin.js?v=2027"></script>
+<script src="app.js?v=2027"></script>
 </body>
 </html>
