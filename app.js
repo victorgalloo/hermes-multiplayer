@@ -136,6 +136,7 @@ async function cargarVivo(forzar) {
     sb.rpc('cm_consumo_visible'), sb.rpc('cm_facturacion'), sb.rpc('cm_analitica_modelos')]);
   if (!a.error) pintarAnalitica(a.data || []);
   sb.rpc('cm_seguridad').then(r => { if (!r.error && r.data) pintarSeguridad(r.data); });
+  sb.rpc('cm_tableros').then(r => { if (!r.error && r.data) pintarTableros(r.data); });
   if (t.error) return;
   S.tareas = t.data || []; S.factura = f.data || []; S.consumo = {};
   (c.data || []).forEach(r => { S.consumo[r.org_id] = r; });
@@ -166,6 +167,56 @@ function pintarSeguridad(d) {
     'Las llaves de los modelos viven en el servidor: ningún usuario ni cliente tiene una.'
   ].map(x => `<li>${x}</li>`).join('');
 }
+// ── Tableros: los mismos eventos de la base, resumidos para quien decide, opera, administra, programa y cuida ──
+function pintarTableros(d) {
+  const li = (id, xs) => { $(id).innerHTML = xs.filter(Boolean).map(x => `<li>${x}</li>`).join(''); };
+  const tabla = (id, cab, filas, vacio) => { $(id).innerHTML = filas.length ? `<table><thead><tr>${cab.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${filas.map(f => `<tr>${f.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="vacio">${vacio}</p>`; };
+  const b = n => `<b>${num(n)}</b>`, usd = n => n == null ? 'sin precio' : '$' + Number(n).toLocaleString('es-MX', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + ' USD';
+  const seg = s => s == null ? 'sin medir' : Number(s).toLocaleString('es-MX', { maximumFractionDigits: 1 }) + ' s';
+  const pct = (a, t) => Number(t) ? Math.round(100 * Number(a) / Number(t)) + '%' : '0%';
+  const T = d.tareas || {}, orgs = d.por_org || [], ae = d.es_admin_empresa;
+  const tok = (d.por_tipo || []).reduce((s, r) => s + Number(r.tokens), 0), abiertos = (d.por_tipo || []).filter(r => r.tipo === 'abierto').reduce((s, r) => s + Number(r.tokens), 0);
+  const sum = k => orgs.reduce((s, o) => s + Number(o[k] || 0), 0), costo = sum('costo_usd'), precio = sum('precio_usd');
+  const TIPO = { empresa: 'Empresa', area: 'Área', cliente: 'Cliente' };
+
+  li('tb-decisiones', [
+    `${b(T.listas)} de ${b(T.total)} tareas resueltas (${pct(T.listas, T.total)}); respuesta media de <b>${seg(T.seg_promedio)}</b>.`,
+    `<b>${pct(abiertos, tok)}</b> de los tokens los trabajaron modelos abiertos; el resto, modelos de frontera.`,
+    ae ? `Este mes: costo de <b>${usd(costo)}</b>, precio a clientes de <b>${usd(precio)}</b>, margen de <b>${usd(precio - costo)}</b>.` : `Precio acumulado este mes: <b>${usd(precio)}</b>.`,
+    `${b(d.ocultados)} datos personales no llegaron a ningún modelo.`]);
+  tabla('tb-decisiones-t', ['Organización', 'Tipo', 'Tareas', 'Tokens del mes', 'Del presupuesto', 'Precio'].concat(ae ? ['Costo'] : []),
+    orgs.map(o => [esc(o.nombre), TIPO[o.tipo] || esc(o.tipo), num(o.tareas), num(o.tokens), pct(o.tokens, o.presupuesto), usd(o.precio_usd)].concat(ae ? [usd(o.costo_usd)] : [])), 'Sin organizaciones visibles.');
+
+  li('tb-operacion', [
+    `${b(T.en_fila)} en fila · ${b(T.trabajando)} trabajando · ${b(T.listas)} listas · ${b(T.rechazadas)} rechazadas.`,
+    `Respuesta media de <b>${seg(T.seg_promedio)}</b>; la más lenta tardó <b>${seg(T.seg_max)}</b>.`,
+    T.ultima ? `Última tarea pedida a las <b>${horaSeg(T.ultima)}</b>.` : '',
+    `${b((d.notas || {}).total)} notas de conocimiento a tu alcance; ${b((d.notas || {}).ultima_hora)} entraron en la última hora.`]);
+  tabla('tb-operacion-t', ['Organización', 'Tipo', 'Tareas'], orgs.filter(o => Number(o.tareas)).sort((x, y) => y.tareas - x.tareas).map(o => [esc(o.nombre), TIPO[o.tipo] || esc(o.tipo), num(o.tareas)]), 'Todavía no hay tareas.');
+
+  const A = d.accesos || {}, roles = Object.entries(A.por_rol || {}).map(([r, n]) => `${num(n)} ${esc(ROL[r] || r)}`).join(' · ');
+  li('tb-administracion', [
+    `${b(A.activos)} accesos activos${roles ? ` (${roles})` : ''} y ${b(A.desactivados)} desactivados.`,
+    `${b(d.invitaciones)} invitaciones pendientes en lo que administras.`,
+    `${b((d.orgs || {}).areas)} áreas internas y ${b((d.orgs || {}).clientes)} clientes.`,
+    ae ? `Facturable este mes: <b>${usd(precio)}</b> sobre un costo de <b>${usd(costo)}</b>.` : `Facturable este mes: <b>${usd(precio)}</b>.`]);
+  tabla('tb-administracion-t', ['Organización', 'Tipo', 'Tokens del mes', 'Presupuesto', 'Usado', 'Precio'],
+    orgs.map(o => [esc(o.nombre), TIPO[o.tipo] || esc(o.tipo), num(o.tokens), num(o.presupuesto), pct(o.tokens, o.presupuesto), usd(o.precio_usd)]), 'Sin organizaciones visibles.');
+
+  const P = { orquestador: 'orquestando', talacha: 'de talacha' }, lentas = (d.por_modelo || []).filter(m => m.ms_max != null).sort((x, y) => y.ms_max - x.ms_max)[0];
+  li('tb-devs', [
+    (d.por_papel || []).map(p => `${b(p.llamadas)} llamadas ${P[p.papel] || esc(p.papel)} (${num(p.tokens)} tokens)`).join(' · ') + '.',
+    lentas ? `La llamada más lenta fue de <b>${esc(lentas.modelo)}</b>: <b>${seg(lentas.ms_max / 1000)}</b>.` : '',
+    (d.por_modelo || []).map(m => `${esc(m.modelo)}: ${num(m.tokens_prom)} tokens por llamada`).join(' · ') + '.']);
+  tabla('tb-devs-t', ['Evento', 'Veces', 'Última vez'], (d.eventos || []).map(e => [esc(String(e.accion).replace(/_/g, ' ')), num(e.n), horaSeg(e.ultima)]), 'Sin eventos en lo que puedes ver.');
+
+  tabla('tb-seguridad-t', ['Hora', 'Evento', 'Quién', 'Organización'], (d.recientes || []).map(e => [horaSeg(e.creado), esc(String(e.accion).replace(/_/g, ' ')), esc(e.actor || ''), esc(e.org || '')]), 'Los eventos con nombre solo los ve quien administra la organización.');
+}
+$('tabs').addEventListener('click', e => {
+  const t = e.target.closest('[data-tab]'); if (!t) return;
+  document.querySelectorAll('#tabs .tab').forEach(x => x.classList.toggle('activa', x === t));
+  document.querySelectorAll('#tableros .pane').forEach(p => { p.hidden = p.dataset.pane !== t.dataset.tab; });
+});
 function pintarTareas() {
   $('tareas').innerHTML = S.tareas.length ? S.tareas.map(t => {
     const plan = Array.isArray(t.plan) ? t.plan : [];

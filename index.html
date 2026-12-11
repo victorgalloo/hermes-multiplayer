@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://victorgalloo.github.io/hermes-multiplayer/">
 <meta name="theme-color" content="#0f1512">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1512'/%3E%3Ccircle cx='32' cy='22' r='9' fill='%233ecf8e'/%3E%3Ccircle cx='16' cy='44' r='7' fill='%237fe3b5'/%3E%3Ccircle cx='32' cy='48' r='7' fill='%237fe3b5'/%3E%3Ccircle cx='48' cy='44' r='7' fill='%237fe3b5'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=1959">
+<link rel="stylesheet" href="styles.css?v=2003">
 </head>
 <body>
 <header>
@@ -75,18 +75,42 @@
     </details>
   </article>
 
-  <article>
-    <h2>Analítica de modelos</h2>
-    <p class="peq"><span id="rt-a" class="punto"></span> <span>En vivo desde Supabase: cada llamada a un modelo suma aquí al terminar. Solo cuenta lo que tu rol puede leer.</span></p>
-    <div id="analitica" class="tabla"></div>
-    <p id="analitica-ph" class="peq"></p>
-  </article>
-
-  <article>
-    <h2>Seguridad y gobierno de datos</h2>
-    <p class="peq">Una sola puerta en lugar de licencias sueltas: todo pasa por Supabase, con permisos, registro y datos personales fuera de los modelos.</p>
-    <ul id="seguridad" class="seg"></ul>
-    <p class="peq"><a href="https://github.com/victorgalloo/hermes-multiplayer/blob/main/docs/SEGURIDAD.md">Riesgos que cubre y lo que falta</a></p>
+  <article id="tableros">
+    <h2>Tableros</h2>
+    <p class="peq"><span id="rt-a" class="punto"></span> <span>Todos los eventos de la plataforma, en vivo desde Supabase y resumidos según quién decide. Solo cuenta lo que tu rol puede leer.</span></p>
+    <div id="tabs" class="tabs" role="tablist">
+      <button type="button" class="tab activa" data-tab="decisiones">Decisiones</button>
+      <button type="button" class="tab" data-tab="operacion">Operación</button>
+      <button type="button" class="tab" data-tab="administracion">Administración</button>
+      <button type="button" class="tab" data-tab="devs">Devs</button>
+      <button type="button" class="tab" data-tab="seguridad">Ciberseguridad</button>
+    </div>
+    <div class="pane" data-pane="decisiones">
+      <ul id="tb-decisiones" class="seg"></ul>
+      <div id="tb-decisiones-t" class="tabla"></div>
+    </div>
+    <div class="pane" data-pane="operacion" hidden>
+      <ul id="tb-operacion" class="seg"></ul>
+      <div id="tb-operacion-t" class="tabla"></div>
+    </div>
+    <div class="pane" data-pane="administracion" hidden>
+      <ul id="tb-administracion" class="seg"></ul>
+      <div id="tb-administracion-t" class="tabla"></div>
+    </div>
+    <div class="pane" data-pane="devs" hidden>
+      <ul id="tb-devs" class="seg"></ul>
+      <div id="analitica" class="tabla"></div>
+      <p id="analitica-ph" class="peq"></p>
+      <h3>Eventos por tipo</h3>
+      <div id="tb-devs-t" class="tabla"></div>
+    </div>
+    <div class="pane" data-pane="seguridad" hidden>
+      <p class="peq">Una sola puerta en lugar de licencias sueltas: todo pasa por Supabase, con permisos, registro y datos personales fuera de los modelos.</p>
+      <ul id="seguridad" class="seg"></ul>
+      <h3>Últimos eventos</h3>
+      <div id="tb-seguridad-t" class="tabla"></div>
+      <p class="peq"><a href="https://github.com/victorgalloo/hermes-multiplayer/blob/main/docs/SEGURIDAD.md">Riesgos que cubre y lo que falta</a></p>
+    </div>
   </article>
 
   <div id="admin" hidden>
@@ -141,8 +165,8 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=1959"></script>
-<script src="admin.js?v=1959"></script>
-<script src="app.js?v=1959"></script>
+<script src="config.js?v=2003"></script>
+<script src="admin.js?v=2003"></script>
+<script src="app.js?v=2003"></script>
 </body>
 </html>

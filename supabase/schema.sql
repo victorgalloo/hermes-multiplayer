@@ -508,6 +508,60 @@ revoke all on function public.cm_tg_proteger_tarea() from public, anon, authenti
 revoke all on function public.cm_seguridad() from public, anon;
 grant execute on function public.cm_seguridad() to authenticated;
 
+-- ───────────── Tableros: todos los eventos de la plataforma, resumidos por audiencia ─────────────
+-- Solo conteos y sumas de las organizaciones que quien pregunta puede ver. El costo solo sale para el admin
+-- de la empresa y los eventos con nombre de usuario solo para quien administra esa organización.
+create or replace function public.cm_tableros() returns json
+language sql stable security definer set search_path = public as $$
+  with mias as (select o.* from cm_orgs o where o.id in (select cm_mis_orgs()) or cm_es_admin_de(o.id)),
+  adm as (select o.id from cm_orgs o where cm_es_admin_de(o.id)),
+  t as (select * from cm_tareas where org_id in (select id from mias)),
+  u as (select x.*, m.tipo, m.nombre, m.precio_entrada_usd_1m pe, m.precio_salida_usd_1m ps
+        from cm_uso x left join cm_modelos m on m.id = x.modelo where x.org_id in (select id from mias)),
+  b as (select * from cm_bitacora where org_id in (select id from mias)),
+  mi as (select * from cm_miembros where org_id in (select id from mias))
+  select json_build_object(
+    'es_admin_empresa', cm_es_admin_empresa(),
+    'tareas', (select json_build_object('total', count(*), 'listas', count(*) filter (where estado = 'lista'),
+        'en_fila', count(*) filter (where estado = 'en_fila'), 'trabajando', count(*) filter (where estado = 'trabajando'),
+        'rechazadas', count(*) filter (where estado = 'rechazada'),
+        'seg_promedio', round((avg(extract(epoch from (terminado - creado))) filter (where estado = 'lista'))::numeric, 1),
+        'seg_max', round((max(extract(epoch from (terminado - creado))) filter (where estado = 'lista'))::numeric, 1),
+        'ultima', max(creado)) from t),
+    'por_org', (select coalesce(json_agg(x order by x.tokens desc, x.nombre), '[]'::json) from (
+        select o.nombre, o.tipo, o.presupuesto_tokens_mes presupuesto,
+          (select count(*) from t where t.org_id = o.id) tareas,
+          coalesce((select sum(tokens_entrada + tokens_salida) from u where u.org_id = o.id and u.creado >= date_trunc('month', now())), 0) tokens,
+          case when cm_es_admin_empresa() then (select round(sum(tokens_entrada * pe / 1e6 + tokens_salida * ps / 1e6), 4)
+            from u where u.org_id = o.id and u.creado >= date_trunc('month', now())) end costo_usd,
+          (select round(sum((tokens_entrada * pe / 1e6 + tokens_salida * ps / 1e6) * (1 + o.margen_pct / 100)), 4)
+            from u where u.org_id = o.id and u.creado >= date_trunc('month', now())) precio_usd
+        from mias o) x),
+    'por_tipo', (select coalesce(json_agg(x), '[]'::json) from (
+        select coalesce(tipo, 'sin tipo') tipo, count(*) llamadas, sum(tokens_entrada + tokens_salida) tokens from u group by 1 order by 1) x),
+    'por_modelo', (select coalesce(json_agg(x), '[]'::json) from (
+        select coalesce(nombre, modelo) modelo, tipo, count(*) llamadas, round(avg(ms)) ms_prom, max(ms) ms_max,
+          round(avg(tokens_entrada + tokens_salida)) tokens_prom, count(*) filter (where en_posthog) en_posthog
+        from u group by 1, 2 order by 3 desc) x),
+    'por_papel', (select coalesce(json_agg(x), '[]'::json) from (
+        select papel, count(*) llamadas, sum(tokens_entrada + tokens_salida) tokens from u group by 1 order by 1) x),
+    'eventos', (select coalesce(json_agg(x), '[]'::json) from (
+        select accion, count(*) n, max(creado) ultima from b group by 1 order by 2 desc, 1) x),
+    'recientes', (select coalesce(json_agg(x), '[]'::json) from (
+        select b.accion, b.actor, b.creado, (select nombre from cm_orgs o where o.id = b.org_id) org
+        from b where b.org_id in (select id from adm) order by b.id desc limit 12) x),
+    'accesos', (select json_build_object('activos', count(*) filter (where activo), 'desactivados', count(*) filter (where not activo),
+        'por_rol', (select coalesce(jsonb_object_agg(rol, n), '{}'::jsonb) from (select rol, count(*) n from mi where activo group by 1) r)) from mi),
+    'invitaciones', (select count(*) from cm_invitaciones i where not i.usada and i.org_id in (select id from adm)),
+    'orgs', (select json_build_object('areas', count(*) filter (where tipo = 'area'), 'clientes', count(*) filter (where tipo = 'cliente')) from mias),
+    'notas', (select json_build_object('total', count(*), 'empresa', count(*) filter (where alcance = 'empresa'),
+        'ultima_hora', count(*) filter (where creado >= now() - interval '1 hour')) from cm_conocimiento c
+        where (c.alcance = 'empresa' and c.org_id = cm_mi_empresa()) or (c.alcance = 'org' and c.org_id in (select id from mias))),
+    'ocultados', (select coalesce(sum(v.value::int), 0) from b, jsonb_each_text(b.detalle -> 'tipos') v where b.accion = 'dato_sensible_ocultado'))
+$$;
+revoke all on function public.cm_tableros() from public, anon;
+grant execute on function public.cm_tableros() to authenticated;
+
 -- Realtime
 do $$
 begin
