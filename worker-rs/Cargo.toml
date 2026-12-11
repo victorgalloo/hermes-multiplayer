@@ -1,0 +1,21 @@
+[package]
+name = "cm-worker-rs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+description = "Hermes Multiplayer · trabajador con un agente de Strands (Rust)"
+license = "MIT"
+publish = false
+
+[dependencies]
+# Solo el SDK y solo el proveedor de Bedrock: sin MCP, sin OpenAI/Anthropic, sin Cedar, sin harness.
+strands = { version = "=0.1.0", default-features = false, features = ["bedrock"] }
+tokio = { version = "1.50", default-features = false, features = ["rt-multi-thread", "macros", "time", "sync"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = "1"
+
+[profile.release]
+debug = 0
+strip = true
