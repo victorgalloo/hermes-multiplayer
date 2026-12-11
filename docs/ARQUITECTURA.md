@@ -518,8 +518,10 @@ La talacha toma los tokens de las métricas del subagente. `cm_tareas.plan` llev
 `worker.py` más `"motor":"strands"`; la lista de tareas muestra la etiqueta «Strands · Rust».
 
 **Topes:** 6 llamadas a modelo por tarea (la talacha se niega si no queda una para la respuesta final), `max_tokens`
-500, 60 s por tarea, presupuesto del mes (`cm_consumo_mes`) y 150 tareas por hora, como `worker.py`. Si Claude
-frena la petición por su filtro (`ContentFiltered`), la tarea queda `rechazada` con motivo claro.
+500, 60 s por tarea, presupuesto del mes (`cm_consumo_mes`) y 150 tareas por hora, como `worker.py`. Para que quepa en 500
+tokens, Claude va con `output_config.effort = low` y gpt-oss con `reasoning_effort = low`; si aun así un modelo llega
+al tope, se usa el texto parcial que trae el error del SDK y el paso dice «cortada». Si Claude frena la petición
+por su filtro (`ContentFiltered`), la tarea queda `rechazada` con motivo claro.
 
 **Respaldo.** `worker.py` deja las tareas `strands` al de Rust, pero si una lleva más de 20 s `en_fila` la saca él.
 El de Rust nunca toma tareas de organizaciones `directo`. Prueba: `python3 pruebas/strands.py`.
