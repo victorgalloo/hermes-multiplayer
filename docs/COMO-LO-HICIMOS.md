@@ -126,6 +126,7 @@ resultados).
 | 19:56:23 | Commit: datos personales ocultos antes de la fila y tablero de seguridad, pedidos por Victor a las 19:55 | `git log`, archivo de estado |
 | 19:57 | Prueba desde la pantalla: un correo y un teléfono escritos en una petición salen ocultos | Archivo de estado |
 | 19:58 | Esta documentación queda completa en el repositorio | `git log` |
+| 20:00:48 | Commit: tableros en cinco pestañas, para decisiones, operación, administración, desarrollo y ciberseguridad | `git log` |
 
 Del pedido a la primera página pública pasaron 14 minutos; a la primera tarea con tokens medidos, 15; al cierre
 con pruebas, 37. A las 19:55 el repositorio llevaba 17 commits (`git log`).

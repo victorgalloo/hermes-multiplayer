@@ -196,8 +196,9 @@ minutos en `trabajando` (se quedaron colgadas en un reinicio).
 En la pantalla (`app.js`): la lista de tareas se suscribe a los cambios de `cm_tareas` y `cm_uso` por Realtime, y
 la sección de conocimiento a los de `cm_conocimiento`: una nota nueva aparece sola, con la etiqueta «Llegó en vivo».
 Como red de seguridad, si Realtime no conecta o hay tareas en curso, también consulta cada 4 segundos. Cada paso
-muestra qué modelo lo hizo, sus tokens de entrada y de salida, y un «Ver qué hizo». La sección «Analítica de
-modelos» suma, por modelo, llamadas, tokens y latencia media de lo que tu rol puede leer.
+muestra qué modelo lo hizo, sus tokens de entrada y de salida, y un «Ver qué hizo». La sección «Tableros» resume
+todo en cinco pestañas (Decisiones, Operación, Administración, Devs y Ciberseguridad); en Devs está la analítica
+por modelo: llamadas, tokens y latencia media de lo que tu rol puede leer.
 
 ## 5. Modelo de datos
 
@@ -267,7 +268,8 @@ Quien no tiene membresía activa no ve nada: sin política que lo permita, RLS n
 | Notas propias de una organización | Las de todas | Solo las de la suya | Solo las de la suya | Solo las de la suya |
 | Tareas y consumo | Los de todas | Solo los de la suya | Solo los de la suya | Solo los de la suya |
 | Analítica de modelos | La de todas | Solo la de la suya | Solo la de la suya | Solo la de la suya |
-| Tablero de seguridad, solo conteos | El de todas | Solo el de la suya | Solo el de la suya | Solo el de la suya |
+| Tableros, solo conteos y sumas | Los de todas | Solo los de la suya | Solo los de la suya | Solo los de la suya |
+| Últimos eventos con el usuario que los hizo | Los de todas | Solo los de la suya | No | No |
 | Su precio final, ya con margen | Sí | El de la suya | El de la suya | El de la suya |
 | Bitácora | La de todas | Solo la de la suya | No | No |
 
@@ -351,9 +353,11 @@ Cómo está hecho (todo en `supabase/schema.sql`):
    persona suscrita, así que una nota nueva solo le aparece a quien podría leerla. La pantalla lo dice tal cual:
    avisa cuántas notas existen en la empresa que no son para tu rol.
 10. **Datos personales ocultos antes de la fila.** Como se explica en la sección 4, correos, CURP, tarjetas y
-    teléfonos se ocultan en la base antes de que cualquier modelo vea la pregunta. La pantalla tiene un tablero
-    «Seguridad y gobierno de datos» que sale de la función `cm_seguridad`: solo conteos (datos ocultados, llamadas
-    registradas, tareas frenadas, accesos activos y desactivados) y solo de las organizaciones que puedes ver. Los
+    teléfonos se ocultan en la base antes de que cualquier modelo vea la pregunta. La pestaña «Ciberseguridad» de los
+    tableros sale de la función `cm_seguridad`: solo conteos (datos ocultados, llamadas registradas, tareas
+    frenadas, accesos activos y desactivados) y solo de las organizaciones que puedes ver. Las otras pestañas
+    salen de `cm_tableros`, con la misma regla; ahí el costo solo sale para el `admin_empresa` y los eventos con
+    nombre de usuario solo para quien administra esa organización. Los
     riesgos que cubre, uno por uno, están en [SEGURIDAD.md](SEGURIDAD.md).
 11. **Qué sale de Supabase.** Solo dos cosas: las preguntas y las notas permitidas van a los modelos en Bedrock
     para poder contestar, y las medidas de cada llamada van a PostHog si está configurado. A PostHog llegan el
@@ -412,10 +416,10 @@ Reglas:
 | Tablas, RLS, funciones, disparador de registro y Realtime | Existe | `supabase/schema.sql` |
 | Datos ficticios de la demo | Existe | `supabase/seed.sql` |
 | Instalación, usuarios de demo y prueba de aislamiento | Existe | `setup.sh` |
-| Pantalla: tareas en vivo, conocimiento en vivo, analítica de modelos y administración | Existe | `index.html`, `app.js`, `admin.js`, `styles.css`, `config.js` |
+| Pantalla: tareas en vivo, conocimiento en vivo, tableros en cinco pestañas y administración | Existe | `index.html`, `app.js`, `admin.js`, `styles.css`, `config.js` |
 | Trabajador: llama a los modelos, mide tokens y latencia, aplica el tope de 40 tareas por hora | Existe | `worker/worker.py` |
 | Registro de medidas en PostHog LLM Analytics | Existe, opcional: sin llave configurada no manda nada | `worker/worker.py`, función `a_posthog` |
-| Ocultar datos personales antes de la fila y tablero de seguridad | Existe | `supabase/schema.sql`: `cm_enmascarar`, `cm_proteger_tarea`, `cm_seguridad` |
+| Ocultar datos personales antes de la fila, y los tableros | Existe | `supabase/schema.sql`: `cm_enmascarar`, `cm_proteger_tarea`, `cm_seguridad`, `cm_tableros`, `cm_analitica_modelos` |
 | Pruebas por la API: punta a punta y administración | Existe | `pruebas/punta_a_punta.py`, `pruebas/administracion.py` |
 | Cómo se deja corriendo el trabajador en el servidor | **No está en el repo**: se arranca a mano | sin dato |
 | Todo lo de la sección 10 | **Planeado** | sin dato |
