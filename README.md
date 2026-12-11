@@ -4,7 +4,7 @@
 
 *One agent, many teams: users, permissions, shared knowledge and per-tenant token metering — built on Supabase.*
 
-Demo: https://victorgalloo.github.io/constanza-multiplayer/
+Demo: https://victorgalloo.github.io/hermes-multiplayer/
 
 ## Cómo funciona
 - **Supabase** es el plano de control: Auth (usuarios reales), Postgres con RLS (gobierno de datos) y Realtime (tablero en vivo).

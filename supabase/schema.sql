@@ -442,4 +442,8 @@ begin
     alter publication supabase_realtime add table public.cm_tareas; end if;
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'cm_uso') then
     alter publication supabase_realtime add table public.cm_uso; end if;
+  -- Conocimiento en vivo: Realtime revisa la política cm_con_ver por cada suscriptor,
+  -- así que una nota nueva solo le llega a quien RLS deja leerla.
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'cm_conocimiento') then
+    alter publication supabase_realtime add table public.cm_conocimiento; end if;
 end $$;

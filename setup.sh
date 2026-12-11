@@ -109,7 +109,7 @@ on conflict (user_id, org_id) do update set rol = excluded.rol, nombre = exclude
 cfg = {
     "url": BASE, "anonKey": ANON, "demoPass": pw,
     "demos": [{"correo": c, "etiqueta": e} for c, _, _, _, e in DEMOS if e],
-    "repo": "https://github.com/victorgalloo/constanza-multiplayer",
+    "repo": "https://github.com/victorgalloo/hermes-multiplayer",
 }
 lineas = ["// Generado por setup.sh. Todo lo de aquí es público a propósito (la llave pública solo pasa por RLS).",
           "window.CM_CONFIG = {",

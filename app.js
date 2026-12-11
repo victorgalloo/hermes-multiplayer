@@ -78,22 +78,51 @@ const cargarTodo = S.recargar = async () => {
 function pintarBase() {
   const m = S.mias[0];
   $('viendo').innerHTML = (m
-    ? `<span>Estás viendo como <b>${esc(ROL[m.rol])}</b> de <b>${esc(S.nombreOrg(m.org_id))}</b>: <b>${S.notas.length}</b> notas visibles de <b>${num(S.total)}</b></span>`
+    ? `<span>Estás viendo como <b>${esc(ROL[m.rol])}</b> de <b>${esc(S.nombreOrg(m.org_id))}</b>: <b id="n-vis">${S.notas.length}</b> notas visibles de <b id="n-tot">${num(S.total)}</b></span>`
     : `<span>${esc(S.user.email)} · sin organización</span>`) + '<button type="button" class="sec mini" id="salir">Salir</button>';
   $('sin-acceso').hidden = !!m; $('con-acceso').hidden = !m; $('admin').hidden = !S.esAdmin;
   if (!m) return;
   $('f-pedir').hidden = !S.pideEn.length; $('solo-lectura').hidden = !!S.pideEn.length;
   $('pedir-org').innerHTML = S.opts(S.pideEn.map(id => [id, S.nombreOrg(id)]), $('pedir-org').value || m.org_id);
   $('l-pedir-org').hidden = S.pideEn.length < 2;
-  $('notas').innerHTML = S.notas.length ? S.notas.map(n => `<div class="nota"><div class="cab"><b>${esc(n.titulo)}</b>
-    <span class="chip al-${n.alcance}">${n.alcance === 'empresa' ? 'Toda la empresa' : 'Solo ' + esc(S.nombreOrg(n.org_id))}</span></div>
-    <p>${esc(n.contenido)}</p></div>`).join('') : '<p class="vacio">No hay notas que puedas ver.</p>';
+  pintarNotas();
   $('alta-nota').hidden = !S.esAdmin;
   if (S.esAdmin) {
     $('nota-org').innerHTML = S.opts(S.adminOrgs.map(id => [id, S.nombreOrg(id)]), $('nota-org').value);
     $('nota-alcance').innerHTML = S.opts([['org', 'Solo esa organización']].concat(S.adminEmpresa ? [['empresa', 'Toda la empresa']] : []), $('nota-alcance').value);
   }
 }
+
+// ── Conocimiento en vivo: Supabase Realtime entrega cada nota nueva solo a quien RLS deja leerla ──
+const VIVAS = {};
+const horaSeg = f => new Date(f).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function pintarNotas() {
+  const orden = S.notas.slice().sort((a, b) => new Date(b.creado) - new Date(a.creado));
+  $('notas').innerHTML = orden.length ? orden.map(n => `<div class="nota${VIVAS[n.id] ? ' nueva' : ''}"><div class="cab"><b>${esc(n.titulo)}</b>
+    <span>${VIVAS[n.id] ? `<span class="chip en-vivo">Llegó en vivo · ${horaSeg(VIVAS[n.id])}</span> ` : ''}<span class="chip al-${n.alcance}">${n.alcance === 'empresa' ? 'Toda la empresa' : 'Solo ' + esc(S.nombreOrg(n.org_id))}</span></span></div>
+    <p>${esc(n.contenido)}</p></div>`).join('') : '<p class="vacio">No hay notas que puedas ver.</p>';
+  const v = $('n-vis'), t = $('n-tot'), ocultas = Math.max(0, S.total - S.notas.length);
+  if (v) v.textContent = num(S.notas.length);
+  if (t) t.textContent = num(S.total);
+  $('ocultas').hidden = !ocultas;
+  $('ocultas').textContent = ocultas ? `${num(ocultas)} ${ocultas === 1 ? 'nota existe' : 'notas existen'} en la empresa y no ${ocultas === 1 ? 'es' : 'son'} para tu rol: la base no te ${ocultas === 1 ? 'la' : 'las'} manda, ni en vivo.` : '';
+}
+function notaViva(p) {
+  if (p.eventType === 'DELETE') S.notas = S.notas.filter(n => n.id !== (p.old || {}).id);
+  else if (p.new && p.new.id) {
+    const i = S.notas.findIndex(n => n.id === p.new.id);
+    if (i < 0) S.notas.push(p.new); else S.notas[i] = p.new;
+    VIVAS[p.new.id] = Date.now();
+  }
+  pintarNotas(); totalNotas();
+}
+async function totalNotas() {
+  if (!S.user || !S.mias.length) return;
+  const { data, error } = await sb.rpc('cm_total_notas');
+  if (error || data == null || Number(data) === Number(S.total)) return;
+  S.total = Number(data); pintarNotas();
+}
+setInterval(totalNotas, 5000);
 
 // ── En vivo: tareas con sus pasos y consumo ──
 async function cargarVivo(forzar) {
@@ -133,9 +162,12 @@ function suscribir() {
   S.canal = sb.channel('cm-vivo')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'cm_tareas' }, vivo)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'cm_uso' }, vivo)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'cm_conocimiento' }, notaViva)
     .subscribe(st => {
       S.rt = st; $('rt').className = 'punto' + (st === 'SUBSCRIBED' ? ' ok' : '');
       $('rt-texto').textContent = st === 'SUBSCRIBED' ? 'En vivo por Supabase Realtime' : 'Sin conexión en vivo: se actualiza cada 4 segundos';
+      $('rt-n').className = $('rt').className;
+      $('rt-notas').textContent = st === 'SUBSCRIBED' ? 'En vivo: cada nota nueva aparece aquí sola, y solo si tu rol puede leerla (Supabase Realtime + RLS).' : 'Sin conexión en vivo: recarga para ver notas nuevas.';
     });
 }
 // Red de seguridad: si Realtime no está o hay tareas en curso, también se consulta cada 4 s.
